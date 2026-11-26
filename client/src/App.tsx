@@ -1,0 +1,25 @@
+import { Route, Routes } from 'react-router';
+import { AppShell } from './components/layout/AppShell';
+import { DashboardPage } from './pages/DashboardPage';
+import { MaterialsPage } from './pages/MaterialsPage';
+import { MemoryPalacePage } from './pages/MemoryPalacePage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { ProgressPage } from './pages/ProgressPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="materials" element={<MaterialsPage />} />
+        <Route path="memory-palace" element={<MemoryPalacePage />} />
+        <Route path="progress" element={<ProgressPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export default App;
