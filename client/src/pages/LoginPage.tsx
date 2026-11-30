@@ -1,0 +1,179 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { AuthLayout } from '../components/layout/AuthLayout';
+import { Button } from '../components/ui/Button';
+import { FormField } from '../components/ui/FormField';
+import { useAuth } from '../hooks/useAuth';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { ApiError } from '../services/api';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface RedirectLocationState {
+  from?: {
+    pathname?: string;
+    search?: string;
+    hash?: string;
+  };
+}
+
+function getSafeRedirectTarget(state: unknown): string {
+  const from = (state as RedirectLocationState | null)?.from;
+  if (!from?.pathname) {
+    return '/';
+  }
+  if (from.pathname === '/login' || from.pathname === '/register') {
+    return '/';
+  }
+  return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`;
+}
+
+export function LoginPage() {
+  useDocumentTitle('Sign in');
+
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+
+    const trimmedEmail = email.trim();
+    const nextErrors: Record<string, string> = {};
+
+    if (!trimmedEmail) {
+      nextErrors.email = 'Email is required';
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      nextErrors.email = 'Enter a valid email address';
+    }
+
+    if (!password) {
+      nextErrors.password = 'Password is required';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setFormError(null);
+      if (nextErrors.email) {
+        emailRef.current?.focus();
+      } else if (nextErrors.password) {
+        passwordRef.current?.focus();
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFieldErrors({});
+    setFormError(null);
+
+    try {
+      await login({ email: trimmedEmail, password });
+      const target = getSafeRedirectTarget(location.state);
+      navigate(target, { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.fieldErrors) {
+          setFieldErrors(error.fieldErrors);
+        }
+        setFormError(error.message);
+      } else {
+        setFormError('Unable to sign in right now. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to continue your active-learning sessions."
+    >
+      <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
+        {formError && (
+          <div
+            role="alert"
+            className="rounded-[var(--radius-sm)] border border-coral-border bg-surface-coral px-3.5 py-2.5 text-sm font-medium text-coral-ink"
+          >
+            {formError}
+          </div>
+        )}
+
+        <FormField
+          ref={emailRef}
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="next"
+          placeholder="you@example.com"
+          value={email}
+          error={fieldErrors.email}
+          required
+          onChange={(event) => {
+            setEmail(event.target.value);
+            clearFieldError('email');
+          }}
+        />
+
+        <FormField
+          ref={passwordRef}
+          label="Password"
+          name="password"
+          isPassword
+          autoComplete="current-password"
+          enterKeyHint="done"
+          placeholder="Enter your password"
+          value={password}
+          error={fieldErrors.password}
+          required
+          onChange={(event) => {
+            setPassword(event.target.value);
+            clearFieldError('password');
+          }}
+        />
+
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={isSubmitting}
+          className="mt-2 min-h-12 w-full text-sm font-semibold"
+        >
+          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-text-secondary">
+        New to Gaptera?{' '}
+        <Link
+          to="/register"
+          className="font-semibold text-violet-ink underline-offset-4 hover:underline"
+        >
+          Create an account
+        </Link>
+      </p>
+    </AuthLayout>
+  );
+}

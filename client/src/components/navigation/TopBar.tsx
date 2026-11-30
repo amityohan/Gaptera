@@ -1,6 +1,9 @@
-import { Bell, ChevronRight, Menu } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Menu } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { useAuth } from '../../hooks/useAuth';
 import type { RouteMeta } from '../../types/navigation';
 import { ACCENT_STYLES } from '../../utils/accentStyles';
+import { getUserInitials } from '../../utils/userDisplay';
 import { ThemeToggle } from './ThemeToggle';
 
 interface TopBarProps {
@@ -16,7 +19,17 @@ export function TopBar({
   drawerId,
   onOpenMobileMenu,
 }: TopBarProps) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const accent = ACCENT_STYLES[routeMeta.accent];
+
+  const displayName = user?.name ?? 'Learner';
+  const initials = getUserInitials(user?.name);
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-subtle bg-canvas/90 px-4 backdrop-blur-md transition-colors duration-200 sm:px-6 lg:px-8">
@@ -67,15 +80,25 @@ export function TopBar({
 
         <div
           className="flex items-center gap-2 rounded-full border border-border-subtle bg-surface py-1 pr-1.5 pl-1.5 sm:pr-3"
-          aria-label="User profile placeholder"
+          aria-label={`Signed in as ${displayName}`}
         >
           <div className="flex h-7 w-7 items-center justify-center rounded-full bg-violet-soft text-xs font-bold text-violet-ink">
-            SM
+            {initials}
           </div>
           <span className="hidden text-xs font-medium text-text-primary sm:inline">
-            Sam Miller
+            {displayName}
           </span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          aria-label="Log out"
+          className="flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-coral-border hover:bg-surface-coral hover:text-coral-ink cursor-pointer"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden md:inline">Log out</span>
+        </button>
       </div>
     </header>
   );

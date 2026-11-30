@@ -1,8 +1,10 @@
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useNavigate } from 'react-router';
 import { GapteraLogo } from '../../assets/GapteraLogo';
+import { useAuth } from '../../hooks/useAuth';
 import { ACCENT_STYLES } from '../../utils/accentStyles';
+import { getUserInitials } from '../../utils/userDisplay';
 import { NAV_ITEMS } from './navigationConfig';
 
 interface MobileDrawerProps {
@@ -13,6 +15,17 @@ interface MobileDrawerProps {
 
 export function MobileDrawer({ id, open, onClose }: MobileDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const displayName = user?.name ?? 'Learner';
+  const initials = getUserInitials(user?.name);
+
+  const handleLogout = async () => {
+    onClose();
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -89,23 +102,44 @@ export function MobileDrawer({ id, open, onClose }: MobileDrawerProps) {
           })}
         </nav>
 
-        <div className="border-t border-border-subtle p-4">
-          <p className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
-            Mastery Key
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-text-secondary">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-mint" aria-hidden="true" />
-              Understood
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber" aria-hidden="true" />
-              Partial
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-coral" aria-hidden="true" />
-              Gaps
-            </span>
+        <div className="space-y-3 border-t border-border-subtle p-4">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border-subtle bg-surface px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-soft text-xs font-bold text-violet-ink">
+                {initials}
+              </div>
+              <span className="truncate text-xs font-semibold text-text-primary">
+                {displayName}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              aria-label="Log out"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-coral hover:text-coral-ink cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+              Mastery Key
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-text-secondary">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-mint" aria-hidden="true" />
+                Understood
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-amber" aria-hidden="true" />
+                Partial
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-coral" aria-hidden="true" />
+                Gaps
+              </span>
+            </div>
           </div>
         </div>
       </div>
