@@ -1,23 +1,41 @@
 import mongoose from 'mongoose';
-import { env } from './env.js';
 import { logger } from '../utils/logger.js';
+import { env } from './env.js';
 
-export async function connectDatabase(): Promise<void> {
-  if (!env.mongodbUri) {
+export interface ConnectDatabaseOptions {
+  uri?: string;
+  dbName?: string;
+}
+
+export async function connectDatabase(
+  options: ConnectDatabaseOptions = {},
+): Promise<void> {
+  const uri = options.uri ?? env.mongodbUri;
+  const dbName = options.dbName ?? process.env.MONGODB_DB_NAME;
+  if (!uri) {
     logger.info('MONGODB_URI is not set; skipping database connection.');
     return;
   }
 
   try {
-    await mongoose.connect(env.mongodbUri, {
-      serverSelectionTimeoutMS: 3000,
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 10000,
+      ...(dbName ? { dbName } : {}),
     });
-    logger.info('Connected to MongoDB.');
+    logger.info(
+      `Connected to MongoDB (database: ${mongoose.connection.name}).`,
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.warn(
       `Could not connect to MongoDB (${message}). Server will continue running without a database connection.`,
     );
+  }
+}
+
+export async function disconnectDatabase(): Promise<void> {
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
   }
 }
 

@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import { env } from './config/env.js';
@@ -15,6 +16,7 @@ export function createApp(): Express {
     }),
   );
   app.use(express.json());
+  app.use(cookieParser());
 
   app.use('/api', apiRouter);
 

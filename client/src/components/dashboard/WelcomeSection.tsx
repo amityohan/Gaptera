@@ -1,8 +1,14 @@
 import { Play, Sparkles, Upload } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { getFirstName } from '../../utils/userDisplay';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 
 export function WelcomeSection() {
+  const { user } = useAuth();
+  const firstName = getFirstName(user?.name);
+  const greeting = firstName ? `Welcome back, ${firstName}` : 'Welcome back';
+
   return (
     <Card
       style={{ boxShadow: 'var(--theme-card-shadow-elevated)' }}
@@ -25,7 +31,7 @@ export function WelcomeSection() {
             className="font-display mt-4 font-extrabold tracking-tight text-text-primary"
             style={{ fontSize: 'clamp(1.75rem, 1.35rem + 1.5vw, 2.4rem)' }}
           >
-            Welcome back, Sam
+            {greeting}
           </h1>
 
           <p className="mt-3 text-sm leading-relaxed text-text-secondary sm:text-base">
