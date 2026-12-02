@@ -1,10 +1,20 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import * as materialService from '../services/material.service';
 import { renderWithRouter } from './renderWithRouter';
 
 describe('App routing and pages', () => {
+  beforeEach(() => {
+    vi.spyOn(materialService, 'listMaterials').mockResolvedValue({
+      materials: [],
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   it('renders the dashboard at "/" with all primary sections', () => {
     renderWithRouter(<App />, { route: '/' });
 
@@ -77,6 +87,18 @@ describe('App routing and pages', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Memory Palace' }),
     ).toBeInTheDocument();
+  });
+
+  it('navigates from the dashboard "Upload Material" button to /materials', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(<App />, { route: '/' });
+
+    await user.click(screen.getByRole('button', { name: 'Upload Material' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'My Materials' }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('My Materials | Gaptera');
   });
 
   it('displays the 404 page for unknown routes and allows returning home', async () => {

@@ -19,6 +19,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Private uploaded files and temp uploads
+server/storage/
+
 # OS files
 .DS_Store
 Thumbs.db

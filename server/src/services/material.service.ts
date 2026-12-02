@@ -1,0 +1,353 @@
+import crypto from 'node:crypto';
+import { Types } from 'mongoose';
+import {
+  Material,
+  toPublicMaterial,
+  type MaterialProcessingErrorCode,
+  type MaterialStatus,
+  type PublicMaterial,
+} from '../models/material.model.js';
+import {
+  MaterialPage,
+  toPublicMaterialPage,
+  type PublicMaterialPage,
+} from '../models/materialPage.model.js';
+import { AppError } from '../utils/appError.js';
+import {
+  hasPdfExtension,
+  hasValidPdfSignature,
+  isPdfMimeType,
+  safeUnlink,
+  sanitizeOriginalFileName,
+} from '../utils/fileValidation.js';
+import { logger } from '../utils/logger.js';
+import { PdfExtractionError } from './extraction/extraction.types.js';
+import {
+  pdfExtractionService,
+  type PdfExtractionService,
+} from './extraction/pdfExtraction.service.js';
+import { materialStorage } from './storage/localFileStorage.service.js';
+import type { MaterialStorage } from './storage/storage.interface.js';
+
+export interface MaterialDownload {
+  stream: NodeJS.ReadableStream;
+  originalFileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export async function uploadMaterial(
+  userId: string,
+  file: Express.Multer.File | undefined,
+  storage: MaterialStorage = materialStorage,
+): Promise<PublicMaterial> {
+  if (!file) {
+    throw new AppError(400, 'A PDF file is required');
+  }
+
+  try {
+    if (file.size <= 0) {
+      throw new AppError(400, 'Uploaded PDF file cannot be empty');
+    }
+
+    if (
+      !hasPdfExtension(file.originalname) ||
+      !isPdfMimeType(file.mimetype)
+    ) {
+      throw new AppError(400, 'Only PDF files are supported');
+    }
+
+    const isPdf = await hasValidPdfSignature(file.path);
+    if (!isPdf) {
+      throw new AppError(400, 'File does not have a valid PDF signature');
+    }
+
+    const storageKey = `${crypto.randomUUID()}.pdf`;
+    await storage.saveFromTempFile(file.path, storageKey);
+
+    try {
+      const created = await Material.create({
+        userId,
+        originalFileName: sanitizeOriginalFileName(file.originalname),
+        storageKey,
+        mimeType: 'application/pdf',
+        sizeBytes: file.size,
+        status: 'uploaded',
+      });
+      return toPublicMaterial(created);
+    } catch (error) {
+      await storage.delete(storageKey).catch(() => {});
+      throw error;
+    }
+  } finally {
+    await safeUnlink(file.path).catch(() => {});
+  }
+}
+
+export async function listUserMaterials(
+  userId: string,
+): Promise<PublicMaterial[]> {
+  const materials = await Material.find({ userId }).sort({ createdAt: -1 });
+  return materials.map(toPublicMaterial);
+}
+
+export async function getUserMaterial(
+  userId: string,
+  materialId: string,
+): Promise<PublicMaterial> {
+  if (!Types.ObjectId.isValid(materialId)) {
+    throw new AppError(400, 'Invalid material ID');
+  }
+
+  const material = await Material.findOne({ _id: materialId, userId });
+  if (!material) {
+    throw new AppError(404, 'Material not found');
+  }
+
+  return toPublicMaterial(material);
+}
+
+export async function getUserMaterialDownload(
+  userId: string,
+  materialId: string,
+  storage: MaterialStorage = materialStorage,
+): Promise<MaterialDownload> {
+  if (!Types.ObjectId.isValid(materialId)) {
+    throw new AppError(400, 'Invalid material ID');
+  }
+
+  const material = await Material.findOne({ _id: materialId, userId });
+  if (!material) {
+    throw new AppError(404, 'Material not found');
+  }
+
+  const stream = await storage.openReadStream(material.storageKey);
+
+  return {
+    stream,
+    originalFileName: material.originalFileName,
+    mimeType: material.mimeType,
+    sizeBytes: material.sizeBytes,
+  };
+}
+
+export async function deleteUserMaterial(
+  userId: string,
+  materialId: string,
+  storage: MaterialStorage = materialStorage,
+): Promise<void> {
+  if (!Types.ObjectId.isValid(materialId)) {
+    throw new AppError(400, 'Invalid material ID');
+  }
+
+  const material = await Material.findOne({ _id: materialId, userId });
+  if (!material) {
+    throw new AppError(404, 'Material not found');
+  }
+
+  await storage.delete(material.storageKey);
+  await MaterialPage.deleteMany({ materialId: material._id, userId });
+  await Material.deleteOne({ _id: material._id, userId });
+}
+
+export interface ProcessMaterialOutcome {
+  material: PublicMaterial;
+  failure?: {
+    code: MaterialProcessingErrorCode;
+    statusCode: number;
+    message: string;
+  };
+}
+
+export interface MaterialPagesResponse {
+  materialId: string;
+  status: MaterialStatus;
+  pages: PublicMaterialPage[];
+  pagination: {
+    page: number;
+    limit: number;
+    totalItems: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPreviousPage: boolean;
+  };
+}
+
+export async function processUserMaterial(
+  userId: string,
+  materialId: string,
+  storage: MaterialStorage = materialStorage,
+  extractor: PdfExtractionService = pdfExtractionService,
+): Promise<ProcessMaterialOutcome> {
+  if (!Types.ObjectId.isValid(materialId)) {
+    throw new AppError(400, 'Invalid material ID');
+  }
+
+  const claimed = await Material.findOneAndUpdate(
+    {
+      _id: materialId,
+      userId,
+      status: { $in: ['uploaded', 'failed'] },
+    },
+    {
+      $set: {
+        status: 'processing',
+        processingErrorCode: null,
+      },
+    },
+    { new: true },
+  );
+
+  if (!claimed) {
+    const existing = await Material.findOne({ _id: materialId, userId });
+    if (!existing) {
+      throw new AppError(404, 'Material not found');
+    }
+
+    if (existing.status === 'ready') {
+      return { material: toPublicMaterial(existing) };
+    }
+
+    throw new AppError(409, 'Material is already being processed');
+  }
+
+  try {
+    // Clear any stale page records from an earlier interrupted run before writing.
+    await MaterialPage.deleteMany({ materialId: claimed._id, userId });
+
+    const extraction = await extractor.extractFromStorage(
+      claimed.storageKey,
+      storage,
+    );
+
+    if (extraction.pages.length > 0) {
+      await MaterialPage.insertMany(
+        extraction.pages.map((page) => ({
+          materialId: claimed._id,
+          userId: claimed.userId,
+          pageNumber: page.pageNumber,
+          text: page.text,
+          characterCount: page.characterCount,
+        })),
+        { ordered: true },
+      );
+    }
+
+    const updated = await Material.findOneAndUpdate(
+      { _id: claimed._id, userId },
+      {
+        $set: {
+          status: 'ready',
+          pageCount: extraction.pageCount,
+          pagesWithText: extraction.pagesWithText,
+          characterCount: extraction.characterCount,
+          hasExtractableText: extraction.hasExtractableText,
+          extractedAt: new Date(),
+          processingErrorCode: null,
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      await MaterialPage.deleteMany({
+        materialId: claimed._id,
+        userId,
+      }).catch(() => {});
+      throw new AppError(404, 'Material not found');
+    }
+
+    return { material: toPublicMaterial(updated) };
+  } catch (error) {
+    await MaterialPage.deleteMany({
+      materialId: claimed._id,
+      userId,
+    }).catch(() => {});
+
+    const failure =
+      error instanceof PdfExtractionError
+        ? {
+            code: error.code,
+            statusCode: error.statusCode,
+            message: error.message,
+          }
+        : error instanceof AppError
+          ? {
+              code: 'EXTRACTION_FAILED' as const,
+              statusCode: error.statusCode,
+              message: error.message,
+            }
+          : {
+              code: 'EXTRACTION_FAILED' as const,
+              statusCode: 500,
+              message: 'Failed to process PDF material',
+            };
+
+    logger.error(
+      `Material processing failed (${claimed._id}, ${failure.code})`,
+      error,
+    );
+
+    const failedDoc = await Material.findOneAndUpdate(
+      { _id: claimed._id, userId },
+      {
+        $set: {
+          status: 'failed',
+          processingErrorCode: failure.code,
+          pageCount: null,
+          pagesWithText: null,
+          characterCount: null,
+          hasExtractableText: null,
+          extractedAt: null,
+        },
+      },
+      { new: true },
+    );
+
+    return {
+      material: toPublicMaterial(failedDoc ?? claimed),
+      failure,
+    };
+  }
+}
+
+export async function getUserMaterialPages(
+  userId: string,
+  materialId: string,
+  options: { page: number; limit: number },
+): Promise<MaterialPagesResponse> {
+  if (!Types.ObjectId.isValid(materialId)) {
+    throw new AppError(400, 'Invalid material ID');
+  }
+
+  const material = await Material.findOne({ _id: materialId, userId });
+  if (!material) {
+    throw new AppError(404, 'Material not found');
+  }
+
+  const skip = (options.page - 1) * options.limit;
+  const [pageDocs, totalItems] = await Promise.all([
+    MaterialPage.find({ materialId: material._id, userId })
+      .sort({ pageNumber: 1 })
+      .skip(skip)
+      .limit(options.limit),
+    MaterialPage.countDocuments({ materialId: material._id, userId }),
+  ]);
+
+  const totalPages =
+    totalItems === 0 ? 0 : Math.ceil(totalItems / options.limit);
+
+  return {
+    materialId: String(material._id),
+    status: material.status,
+    pages: pageDocs.map(toPublicMaterialPage),
+    pagination: {
+      page: options.page,
+      limit: options.limit,
+      totalItems,
+      totalPages,
+      hasNextPage: options.page < totalPages,
+      hasPreviousPage: options.page > 1 && totalPages > 0,
+    },
+  };
+}

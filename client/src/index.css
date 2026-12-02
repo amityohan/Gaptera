@@ -313,6 +313,21 @@ dialog.gaptera-drawer::backdrop {
   backdrop-filter: blur(4px);
 }
 
+/* Modal dialog scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.gaptera-modal::backdrop {
+  background: rgb(17 19 27 / 0.55);
+  backdrop-filter: blur(4px);
+}
+
 /* Spatial dot-grid surface pattern */
 .bg-dot-pattern {
   background-image: radial-gradient(var(--theme-border-strong) 1px, transparent 1px);
