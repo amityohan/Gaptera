@@ -1,3 +1,5 @@
+import type { PublicMaterial } from './material';
+
 export interface HealthResponse {
   status: string;
   service: string;
@@ -36,4 +38,6 @@ export interface LoginPayload {
 export interface ApiErrorPayload {
   error: string;
   fieldErrors?: Record<string, string>;
+  code?: string;
+  material?: PublicMaterial;
 }

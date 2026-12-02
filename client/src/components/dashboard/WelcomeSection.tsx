@@ -1,4 +1,5 @@
 import { Play, Sparkles, Upload } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/useAuth';
 import { getFirstName } from '../../utils/userDisplay';
 import { Button } from '../ui/Button';
@@ -6,6 +7,7 @@ import { Card } from '../ui/Card';
 
 export function WelcomeSection() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const firstName = getFirstName(user?.name);
   const greeting = firstName ? `Welcome back, ${firstName}` : 'Welcome back';
 
@@ -48,7 +50,7 @@ export function WelcomeSection() {
               <Play className="h-4 w-4 fill-current" aria-hidden="true" />
               <span>Start Learning</span>
             </Button>
-            <Button variant="secondary">
+            <Button variant="secondary" onClick={() => navigate('/materials')}>
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>Upload Material</span>
             </Button>

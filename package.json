@@ -13,9 +13,16 @@
     "typecheck": "npm run typecheck --workspace=client && npm run typecheck --workspace=server",
     "test": "npm run test:client && npm run test:server",
     "test:client": "npm test --workspace=client",
+    "test:client:materials:library": "npm run test:materials:library --workspace=client",
+    "test:client:materials:details": "npm run test:materials:details --workspace=client",
     "test:server": "npm test --workspace=server",
     "test:integration": "npm run test:integration --workspace=server",
     "test:e2e": "playwright test",
+    "test:e2e:auth": "playwright test e2e/auth.spec.ts",
+    "test:e2e:theme": "playwright test e2e/theme.spec.ts",
+    "test:e2e:materials": "playwright test e2e/materials-upload.api.spec.ts",
+    "test:e2e:materials:ui": "playwright test e2e/materials-ui.spec.ts",
+    "test:e2e:processing": "playwright test e2e/materials-processing.api.spec.ts",
     "test:coverage": "npm run test:coverage --workspace=client && npm run test:coverage --workspace=server"
   },
   "devDependencies": {

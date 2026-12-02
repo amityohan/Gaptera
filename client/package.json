@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "test:materials:library": "vitest run src/test/MaterialsPage.test.tsx src/test/UploadMaterialDialog.test.tsx",
+    "test:materials:details": "vitest run src/test/MaterialDetailPage.test.tsx src/test/ExtractedTextViewer.test.tsx",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },

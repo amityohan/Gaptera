@@ -59,6 +59,15 @@ export function getRouteMeta(pathname: string): RouteMeta {
     };
   }
 
+  if (pathname.startsWith('/materials/')) {
+    return {
+      title: 'Material Details',
+      subtitle: 'Inspect study metadata, extract text, and read extracted pages',
+      breadcrumb: 'My Materials / Details',
+      accent: 'blue',
+    };
+  }
+
   return {
     title: match.label,
     subtitle: match.description,
