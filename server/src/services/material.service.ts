@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { Types } from 'mongoose';
+import { Concept } from '../models/concept.model.js';
+import { ConceptRelationship } from '../models/conceptRelationship.model.js';
 import {
   Material,
   toPublicMaterial,
@@ -12,6 +14,8 @@ import {
   toPublicMaterialPage,
   type PublicMaterialPage,
 } from '../models/materialPage.model.js';
+import { Subtopic } from '../models/subtopic.model.js';
+import { Topic } from '../models/topic.model.js';
 import { AppError } from '../utils/appError.js';
 import {
   hasPdfExtension,
@@ -146,6 +150,10 @@ export async function deleteUserMaterial(
   }
 
   await storage.delete(material.storageKey);
+  await ConceptRelationship.deleteMany({ materialId: material._id, userId });
+  await Concept.deleteMany({ materialId: material._id, userId });
+  await Subtopic.deleteMany({ materialId: material._id, userId });
+  await Topic.deleteMany({ materialId: material._id, userId });
   await MaterialPage.deleteMany({ materialId: material._id, userId });
   await Material.deleteOne({ _id: material._id, userId });
 }

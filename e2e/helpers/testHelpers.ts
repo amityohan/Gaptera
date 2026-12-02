@@ -85,6 +85,12 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
     const materialsCollection = mongoose.connection.collection('materials');
     const materialPagesCollection =
       mongoose.connection.collection('material_pages');
+    const topicsCollection = mongoose.connection.collection('topics');
+    const subtopicsCollection = mongoose.connection.collection('subtopics');
+    const conceptsCollection = mongoose.connection.collection('concepts');
+    const conceptRelationshipsCollection = mongoose.connection.collection(
+      'concept_relationships',
+    );
 
     const normalizedEmails = emails.map((e) => e.trim().toLowerCase());
     const userDocs = await usersCollection
@@ -108,7 +114,13 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
         }
       }
 
-      await materialPagesCollection.deleteMany({ userId: { $in: userIds } });
+      await Promise.all([
+        conceptRelationshipsCollection.deleteMany({ userId: { $in: userIds } }),
+        conceptsCollection.deleteMany({ userId: { $in: userIds } }),
+        subtopicsCollection.deleteMany({ userId: { $in: userIds } }),
+        topicsCollection.deleteMany({ userId: { $in: userIds } }),
+        materialPagesCollection.deleteMany({ userId: { $in: userIds } }),
+      ]);
       await materialsCollection.deleteMany({ userId: { $in: userIds } });
       await usersCollection.deleteMany({ _id: { $in: userIds } });
     }

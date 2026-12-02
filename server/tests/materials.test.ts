@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import * as databaseConfig from '../src/config/database.js';
 import { env } from '../src/config/env.js';
+import { Concept } from '../src/models/concept.model.js';
+import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { Subtopic } from '../src/models/subtopic.model.js';
+import { Topic } from '../src/models/topic.model.js';
 import { PdfExtractionError } from '../src/services/extraction/extraction.types.js';
 import { pdfExtractionService } from '../src/services/extraction/pdfExtraction.service.js';
 import {
@@ -45,9 +49,41 @@ function makeMockMaterial(
     hasExtractableText: overrides.hasExtractableText ?? null,
     extractedAt: overrides.extractedAt ?? null,
     processingErrorCode: overrides.processingErrorCode ?? null,
+    structuringStatus: overrides.structuringStatus ?? 'idle',
+    activeStructuringVersion: overrides.activeStructuringVersion ?? 0,
+    nextStructuringVersion: overrides.nextStructuringVersion ?? 0,
+    structuringErrorCode: overrides.structuringErrorCode ?? null,
+    structuredAt: overrides.structuredAt ?? null,
+    structuringStartedAt: overrides.structuringStartedAt ?? null,
+    structuringLeaseExpiresAt: overrides.structuringLeaseExpiresAt ?? null,
+    structuringJobId: overrides.structuringJobId ?? null,
+    topicCount: overrides.topicCount ?? null,
+    subtopicCount: overrides.subtopicCount ?? null,
+    conceptCount: overrides.conceptCount ?? null,
+    relationshipCount: overrides.relationshipCount ?? null,
     createdAt: overrides.createdAt ?? now,
     updatedAt: overrides.updatedAt ?? now,
   } as unknown as HydratedDocument<IMaterial>;
+}
+
+function mockChildCollectionDeletes() {
+  return {
+    deleteRelationshipsSpy: vi
+      .spyOn(ConceptRelationship, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 }),
+    deleteConceptsSpy: vi
+      .spyOn(Concept, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 }),
+    deleteSubtopicsSpy: vi
+      .spyOn(Subtopic, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 }),
+    deleteTopicsSpy: vi
+      .spyOn(Topic, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 }),
+    deletePagesSpy: vi
+      .spyOn(MaterialPage, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 2 }),
+  };
 }
 
 describe('Material API (/api/materials)', () => {
@@ -115,6 +151,14 @@ describe('Material API (/api/materials)', () => {
         hasExtractableText: null,
         extractedAt: null,
         processingErrorCode: null,
+        structuringStatus: 'idle',
+        activeStructuringVersion: 0,
+        structuringErrorCode: null,
+        structuredAt: null,
+        topicCount: null,
+        subtopicCount: null,
+        conceptCount: null,
+        relationshipCount: null,
         createdAt: '2026-11-30T00:00:00.000Z',
         updatedAt: '2026-11-30T00:00:00.000Z',
       });
@@ -229,9 +273,13 @@ describe('Material API (/api/materials)', () => {
       const deleteFileSpy = vi
         .spyOn(materialStorage, 'delete')
         .mockResolvedValue(undefined);
-      const deletePagesSpy = vi
-        .spyOn(MaterialPage, 'deleteMany')
-        .mockResolvedValue({ acknowledged: true, deletedCount: 2 });
+      const {
+        deleteRelationshipsSpy,
+        deleteConceptsSpy,
+        deleteSubtopicsSpy,
+        deleteTopicsSpy,
+        deletePagesSpy,
+      } = mockChildCollectionDeletes();
       const deleteDbSpy = vi
         .spyOn(Material, 'deleteOne')
         .mockResolvedValue({ acknowledged: true, deletedCount: 1 });
@@ -259,10 +307,15 @@ describe('Material API (/api/materials)', () => {
         .set('Cookie', makeAuthCookie(USER_A_ID));
       expect(delRes.status).toBe(200);
       expect(deleteFileSpy).toHaveBeenCalledWith('generated-key.pdf');
-      expect(deletePagesSpy).toHaveBeenCalledWith({
+      const scopeFilter = {
         materialId: MATERIAL_ID,
         userId: USER_A_ID,
-      });
+      };
+      expect(deleteRelationshipsSpy).toHaveBeenCalledWith(scopeFilter);
+      expect(deleteConceptsSpy).toHaveBeenCalledWith(scopeFilter);
+      expect(deleteSubtopicsSpy).toHaveBeenCalledWith(scopeFilter);
+      expect(deleteTopicsSpy).toHaveBeenCalledWith(scopeFilter);
+      expect(deletePagesSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteDbSpy).toHaveBeenCalledWith({
         _id: MATERIAL_ID,
         userId: USER_A_ID,
@@ -394,10 +447,7 @@ describe('Material API (/api/materials)', () => {
       vi.spyOn(Material, 'findOne').mockResolvedValue(
         makeMockMaterial({ storageKey: missingKey }),
       );
-      vi.spyOn(MaterialPage, 'deleteMany').mockResolvedValue({
-        acknowledged: true,
-        deletedCount: 0,
-      });
+      mockChildCollectionDeletes();
       const deleteDbSpy = vi
         .spyOn(Material, 'deleteOne')
         .mockResolvedValue({ acknowledged: true, deletedCount: 1 });
@@ -446,9 +496,7 @@ describe('Material API (/api/materials)', () => {
       const deleteFileSpy = vi
         .spyOn(materialStorage, 'delete')
         .mockResolvedValue(undefined);
-      const deletePagesSpy = vi
-        .spyOn(MaterialPage, 'deleteMany')
-        .mockResolvedValue({ acknowledged: true, deletedCount: 2 });
+      const { deletePagesSpy } = mockChildCollectionDeletes();
       const deleteDbSpy = vi
         .spyOn(Material, 'deleteOne')
         .mockRejectedValueOnce(new Error('Simulated MongoDB delete failure'))
@@ -481,6 +529,7 @@ describe('Material API (/api/materials)', () => {
       vi.spyOn(logger, 'error').mockImplementation(() => {});
       vi.spyOn(Material, 'findOne').mockResolvedValue(makeMockMaterial());
       vi.spyOn(materialStorage, 'delete').mockResolvedValue(undefined);
+      mockChildCollectionDeletes();
       const deletePagesSpy = vi
         .spyOn(MaterialPage, 'deleteMany')
         .mockRejectedValueOnce(new Error('Page cleanup failure'))
@@ -503,6 +552,71 @@ describe('Material API (/api/materials)', () => {
       expect(retryRes.status).toBe(200);
       expect(deletePagesSpy).toHaveBeenCalledTimes(2);
       expect(deleteDbSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('cascades cleanup across structuring collections in order and preserves Material if a child deletion fails', async () => {
+      vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const callOrder: string[] = [];
+      vi.spyOn(Material, 'findOne').mockResolvedValue(makeMockMaterial());
+      vi.spyOn(materialStorage, 'delete').mockImplementation(async () => {
+        callOrder.push('storage');
+      });
+      vi.spyOn(ConceptRelationship, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('relationships');
+        return { acknowledged: true, deletedCount: 2 };
+      }) as never);
+      const conceptSpy = vi
+        .spyOn(Concept, 'deleteMany')
+        .mockImplementationOnce((async () => {
+          callOrder.push('concepts-fail');
+          throw new Error('Concept cleanup failure');
+        }) as never)
+        .mockImplementationOnce((async () => {
+          callOrder.push('concepts');
+          return { acknowledged: true, deletedCount: 4 };
+        }) as never);
+      vi.spyOn(Subtopic, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('subtopics');
+        return { acknowledged: true, deletedCount: 2 };
+      }) as never);
+      vi.spyOn(Topic, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('topics');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
+      vi.spyOn(MaterialPage, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('pages');
+        return { acknowledged: true, deletedCount: 3 };
+      }) as never);
+      const deleteDbSpy = vi
+        .spyOn(Material, 'deleteOne')
+        .mockImplementation((async () => {
+          callOrder.push('material');
+          return { acknowledged: true, deletedCount: 1 };
+        }) as never);
+
+      const failRes = await request(app)
+        .delete(`/api/materials/${MATERIAL_ID}`)
+        .set('Origin', VALID_ORIGIN)
+        .set('Cookie', makeAuthCookie(USER_A_ID));
+      expect(failRes.status).toBe(500);
+      expect(deleteDbSpy).not.toHaveBeenCalled();
+
+      callOrder.length = 0;
+      const retryRes = await request(app)
+        .delete(`/api/materials/${MATERIAL_ID}`)
+        .set('Origin', VALID_ORIGIN)
+        .set('Cookie', makeAuthCookie(USER_A_ID));
+      expect(retryRes.status).toBe(200);
+      expect(conceptSpy).toHaveBeenCalledTimes(2);
+      expect(callOrder).toEqual([
+        'storage',
+        'relationships',
+        'concepts',
+        'subtopics',
+        'topics',
+        'pages',
+        'material',
+      ]);
     });
   });
 

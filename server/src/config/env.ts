@@ -18,6 +18,10 @@ const DEFAULT_MAX_MATERIAL_SIZE_BYTES = 20 * 1024 * 1024;
 const DEFAULT_MAX_PDF_PAGES = 200;
 const DEFAULT_MAX_EXTRACTED_TEXT_CHARS = 2_000_000;
 const DEFAULT_EXTRACTION_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_STRUCTURING_PAGES = 200;
+const DEFAULT_MAX_STRUCTURING_CHARS = 500_000;
+const DEFAULT_STRUCTURING_TIMEOUT_MS = 60_000;
+const DEFAULT_STRUCTURING_LEASE_MS = 120_000;
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === '') {
@@ -43,6 +47,22 @@ const extractionTimeoutMs = parsePositiveInt(
   process.env.EXTRACTION_TIMEOUT_MS,
   DEFAULT_EXTRACTION_TIMEOUT_MS,
 );
+const maxStructuringPages = parsePositiveInt(
+  process.env.MAX_STRUCTURING_PAGES,
+  DEFAULT_MAX_STRUCTURING_PAGES,
+);
+const maxStructuringChars = parsePositiveInt(
+  process.env.MAX_STRUCTURING_CHARS,
+  DEFAULT_MAX_STRUCTURING_CHARS,
+);
+const structuringTimeoutMs = parsePositiveInt(
+  process.env.STRUCTURING_TIMEOUT_MS,
+  DEFAULT_STRUCTURING_TIMEOUT_MS,
+);
+const structuringLeaseMs = parsePositiveInt(
+  process.env.STRUCTURING_LEASE_MS,
+  DEFAULT_STRUCTURING_LEASE_MS,
+);
 
 const materialsStorageDir = path.resolve(
   serverRoot,
@@ -66,4 +86,8 @@ export const env = {
   maxPdfPages,
   maxExtractedTextChars,
   extractionTimeoutMs,
+  maxStructuringPages,
+  maxStructuringChars,
+  structuringTimeoutMs,
+  structuringLeaseMs,
 };

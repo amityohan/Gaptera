@@ -8,6 +8,15 @@ import {
   processMaterialHandler,
   uploadMaterialHandler,
 } from '../controllers/material.controller.js';
+import {
+  getMaterialConceptHandler,
+  getMaterialStructureHandler,
+  getMaterialTopicHandler,
+  getStructuringStatusHandler,
+  structureMaterialHandler,
+  updateMaterialConceptHandler,
+  updateMaterialTopicHandler,
+} from '../controllers/structuring.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireDatabase } from '../middleware/database.middleware.js';
 import { verifyOrigin } from '../middleware/origin.middleware.js';
@@ -43,6 +52,51 @@ materialRoutes.get(
   requireAuth,
   requireDatabase,
   downloadMaterialHandler,
+);
+materialRoutes.post(
+  '/:id/structure',
+  verifyOrigin,
+  requireAuth,
+  requireDatabase,
+  structureMaterialHandler,
+);
+materialRoutes.get(
+  '/:id/structure/status',
+  requireAuth,
+  requireDatabase,
+  getStructuringStatusHandler,
+);
+materialRoutes.get(
+  '/:id/structure',
+  requireAuth,
+  requireDatabase,
+  getMaterialStructureHandler,
+);
+materialRoutes.get(
+  '/:id/topics/:topicId',
+  requireAuth,
+  requireDatabase,
+  getMaterialTopicHandler,
+);
+materialRoutes.patch(
+  '/:id/topics/:topicId',
+  verifyOrigin,
+  requireAuth,
+  requireDatabase,
+  updateMaterialTopicHandler,
+);
+materialRoutes.get(
+  '/:id/concepts/:conceptId',
+  requireAuth,
+  requireDatabase,
+  getMaterialConceptHandler,
+);
+materialRoutes.patch(
+  '/:id/concepts/:conceptId',
+  verifyOrigin,
+  requireAuth,
+  requireDatabase,
+  updateMaterialConceptHandler,
 );
 materialRoutes.delete(
   '/:id',

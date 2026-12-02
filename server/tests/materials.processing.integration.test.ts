@@ -12,6 +12,10 @@ import {
 import { env } from '../src/config/env.js';
 import { Material } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { Topic } from '../src/models/topic.model.js';
+import { Subtopic } from '../src/models/subtopic.model.js';
+import { Concept } from '../src/models/concept.model.js';
+import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { User } from '../src/models/user.model.js';
 import { materialStorage } from '../src/services/storage/localFileStorage.service.js';
 import { logger } from '../src/utils/logger.js';
@@ -128,7 +132,13 @@ describe('Materials processing & page retrieval real-MongoDB integration', () =>
         for (const mat of mats) {
           await materialStorage.delete(mat.storageKey).catch(() => {});
         }
-        await MaterialPage.deleteMany({ userId: { $in: userIds } });
+        await Promise.all([
+          ConceptRelationship.deleteMany({ userId: { $in: userIds } }),
+          Concept.deleteMany({ userId: { $in: userIds } }),
+          Subtopic.deleteMany({ userId: { $in: userIds } }),
+          Topic.deleteMany({ userId: { $in: userIds } }),
+          MaterialPage.deleteMany({ userId: { $in: userIds } }),
+        ]);
         await Material.deleteMany({ userId: { $in: userIds } });
         await User.deleteMany({ _id: { $in: userIds } });
       }

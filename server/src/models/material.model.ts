@@ -7,6 +7,12 @@ import mongoose, {
 
 export type MaterialStatus = 'uploaded' | 'processing' | 'ready' | 'failed';
 
+export type MaterialStructuringStatus =
+  | 'idle'
+  | 'structuring'
+  | 'ready'
+  | 'failed';
+
 export type MaterialProcessingErrorCode =
   | 'INVALID_PDF'
   | 'PASSWORD_PROTECTED'
@@ -16,6 +22,16 @@ export type MaterialProcessingErrorCode =
   | 'FILE_NOT_FOUND'
   | 'PROCESSING_TIMEOUT'
   | 'EXTRACTION_FAILED';
+
+export type MaterialStructuringErrorCode =
+  | 'EXTRACTION_REQUIRED'
+  | 'NO_EXTRACTABLE_TEXT'
+  | 'CONTENT_TOO_LARGE'
+  | 'PROVIDER_NOT_CONFIGURED'
+  | 'INVALID_STRUCTURED_OUTPUT'
+  | 'STRUCTURING_TIMEOUT'
+  | 'STRUCTURING_FAILED'
+  | 'CONFIRMATION_REQUIRED';
 
 export const MATERIAL_PROCESSING_ERROR_CODES: readonly MaterialProcessingErrorCode[] =
   [
@@ -27,6 +43,18 @@ export const MATERIAL_PROCESSING_ERROR_CODES: readonly MaterialProcessingErrorCo
     'FILE_NOT_FOUND',
     'PROCESSING_TIMEOUT',
     'EXTRACTION_FAILED',
+  ];
+
+export const MATERIAL_STRUCTURING_ERROR_CODES: readonly MaterialStructuringErrorCode[] =
+  [
+    'EXTRACTION_REQUIRED',
+    'NO_EXTRACTABLE_TEXT',
+    'CONTENT_TOO_LARGE',
+    'PROVIDER_NOT_CONFIGURED',
+    'INVALID_STRUCTURED_OUTPUT',
+    'STRUCTURING_TIMEOUT',
+    'STRUCTURING_FAILED',
+    'CONFIRMATION_REQUIRED',
   ];
 
 export interface IMaterial {
@@ -42,6 +70,18 @@ export interface IMaterial {
   hasExtractableText: boolean | null;
   extractedAt: Date | null;
   processingErrorCode: MaterialProcessingErrorCode | null;
+  structuringStatus: MaterialStructuringStatus;
+  activeStructuringVersion: number;
+  nextStructuringVersion: number;
+  structuringErrorCode: MaterialStructuringErrorCode | null;
+  structuredAt: Date | null;
+  structuringStartedAt: Date | null;
+  structuringLeaseExpiresAt: Date | null;
+  structuringJobId: string | null;
+  topicCount: number | null;
+  subtopicCount: number | null;
+  conceptCount: number | null;
+  relationshipCount: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +98,14 @@ export interface PublicMaterial {
   hasExtractableText: boolean | null;
   extractedAt: string | null;
   processingErrorCode: MaterialProcessingErrorCode | null;
+  structuringStatus: MaterialStructuringStatus;
+  activeStructuringVersion: number;
+  structuringErrorCode: MaterialStructuringErrorCode | null;
+  structuredAt: string | null;
+  topicCount: number | null;
+  subtopicCount: number | null;
+  conceptCount: number | null;
+  relationshipCount: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -125,6 +173,65 @@ const materialSchema = new Schema<IMaterial>(
       enum: [...MATERIAL_PROCESSING_ERROR_CODES, null],
       default: null,
     },
+    structuringStatus: {
+      type: String,
+      enum: ['idle', 'structuring', 'ready', 'failed'],
+      default: 'idle',
+      required: true,
+    },
+    activeStructuringVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+      required: true,
+    },
+    nextStructuringVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+      required: true,
+    },
+    structuringErrorCode: {
+      type: String,
+      enum: [...MATERIAL_STRUCTURING_ERROR_CODES, null],
+      default: null,
+    },
+    structuredAt: {
+      type: Date,
+      default: null,
+    },
+    structuringStartedAt: {
+      type: Date,
+      default: null,
+    },
+    structuringLeaseExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    structuringJobId: {
+      type: String,
+      default: null,
+    },
+    topicCount: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    subtopicCount: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    conceptCount: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    relationshipCount: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
   },
   {
     collection: 'materials',
@@ -155,6 +262,16 @@ export function toPublicMaterial(
       ? material.extractedAt.toISOString()
       : null,
     processingErrorCode: material.processingErrorCode ?? null,
+    structuringStatus: material.structuringStatus ?? 'idle',
+    activeStructuringVersion: material.activeStructuringVersion ?? 0,
+    structuringErrorCode: material.structuringErrorCode ?? null,
+    structuredAt: material.structuredAt
+      ? material.structuredAt.toISOString()
+      : null,
+    topicCount: material.topicCount ?? null,
+    subtopicCount: material.subtopicCount ?? null,
+    conceptCount: material.conceptCount ?? null,
+    relationshipCount: material.relationshipCount ?? null,
     createdAt: material.createdAt.toISOString(),
     updatedAt: material.updatedAt.toISOString(),
   };

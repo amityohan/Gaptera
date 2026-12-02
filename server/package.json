@@ -9,9 +9,11 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
+    "test:structuring": "vitest run tests/contentStructuring.validator.test.ts tests/contentStructuring.service.test.ts",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:structuring": "vitest run --config vitest.integration.config.ts tests/materials.structuring.integration.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
