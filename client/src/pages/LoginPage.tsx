@@ -1,6 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AuthLayout } from '../components/layout/AuthLayout';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { useAuth } from '../hooks/useAuth';
@@ -104,10 +103,19 @@ export function LoginPage() {
   };
 
   return (
-    <AuthLayout
-      title="Welcome back"
-      subtitle="Sign in to continue your active-learning sessions."
-    >
+    <section aria-labelledby="login-heading">
+      <div className="mb-7">
+        <h1
+          id="login-heading"
+          className="font-display text-2xl font-extrabold tracking-tight text-text-primary sm:text-[1.75rem]"
+        >
+          Welcome back
+        </h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
+          Ready to pick up where you left off?
+        </p>
+      </div>
+
       <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
         {formError && (
           <div
@@ -165,7 +173,7 @@ export function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-text-secondary">
+      <p className="mt-7 text-center text-sm text-text-secondary">
         New to Gaptera?{' '}
         <Link
           to="/register"
@@ -174,6 +182,6 @@ export function LoginPage() {
           Create an account
         </Link>
       </p>
-    </AuthLayout>
+    </section>
   );
 }
