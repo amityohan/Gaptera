@@ -5,6 +5,7 @@ import { env } from './env.js';
 export interface ConnectDatabaseOptions {
   uri?: string;
   dbName?: string;
+  autoIndex?: boolean;
 }
 
 export async function connectDatabase(
@@ -21,6 +22,7 @@ export async function connectDatabase(
     await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 10000,
       ...(dbName ? { dbName } : {}),
+      ...(options.autoIndex !== undefined ? { autoIndex: options.autoIndex } : {}),
     });
     logger.info(
       `Connected to MongoDB (database: ${mongoose.connection.name}).`,

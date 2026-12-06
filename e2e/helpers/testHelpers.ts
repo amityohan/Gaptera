@@ -85,6 +85,26 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
     const materialsCollection = mongoose.connection.collection('materials');
     const materialPagesCollection =
       mongoose.connection.collection('material_pages');
+    const topicsCollection = mongoose.connection.collection('topics');
+    const subtopicsCollection = mongoose.connection.collection('subtopics');
+    const conceptsCollection = mongoose.connection.collection('concepts');
+    const conceptRelationshipsCollection = mongoose.connection.collection(
+      'concept_relationships',
+    );
+    const aiUsageRecordsCollection =
+      mongoose.connection.collection('ai_usage_records');
+    const structuringJobsCollection = mongoose.connection.collection(
+      'material_structuring_jobs',
+    );
+    const stageCacheCollection = mongoose.connection.collection(
+      'structuring_stage_cache',
+    );
+    const visualOccurrencesCollection = mongoose.connection.collection(
+      'material_visual_occurrences',
+    );
+    const visualAssetsCollection = mongoose.connection.collection(
+      'material_visual_assets',
+    );
 
     const normalizedEmails = emails.map((e) => e.trim().toLowerCase());
     const userDocs = await usersCollection
@@ -108,7 +128,36 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
         }
       }
 
-      await materialPagesCollection.deleteMany({ userId: { $in: userIds } });
+      const visualsDir = path.resolve(
+        process.cwd(),
+        'server',
+        process.env.VISUAL_ASSETS_STORAGE_DIR ?? 'storage/visuals',
+      );
+      const visualDocs = await visualAssetsCollection
+        .find({ userId: { $in: userIds } })
+        .project({ storageKey: 1 })
+        .toArray();
+      for (const visual of visualDocs) {
+        if (typeof visual.storageKey === 'string' && visual.storageKey) {
+          const targetPath = path.resolve(visualsDir, visual.storageKey);
+          if (targetPath.startsWith(`${visualsDir}${path.sep}`)) {
+            await fs.unlink(targetPath).catch(() => {});
+          }
+        }
+      }
+
+      await Promise.all([
+        aiUsageRecordsCollection.deleteMany({ userId: { $in: userIds } }),
+        structuringJobsCollection.deleteMany({ userId: { $in: userIds } }),
+        stageCacheCollection.deleteMany({ userId: { $in: userIds } }),
+        visualOccurrencesCollection.deleteMany({ userId: { $in: userIds } }),
+        visualAssetsCollection.deleteMany({ userId: { $in: userIds } }),
+        conceptRelationshipsCollection.deleteMany({ userId: { $in: userIds } }),
+        conceptsCollection.deleteMany({ userId: { $in: userIds } }),
+        subtopicsCollection.deleteMany({ userId: { $in: userIds } }),
+        topicsCollection.deleteMany({ userId: { $in: userIds } }),
+        materialPagesCollection.deleteMany({ userId: { $in: userIds } }),
+      ]);
       await materialsCollection.deleteMany({ userId: { $in: userIds } });
       await usersCollection.deleteMany({ _id: { $in: userIds } });
     }
