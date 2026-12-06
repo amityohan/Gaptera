@@ -115,9 +115,6 @@ export const PALACE_OBJECTS_BY_ENVIRONMENT: Record<
   library: LIBRARY_OBJECTS,
 };
 
-export const PALACE_ROOM_OBJECTS: readonly PalaceRoomObjectDefinition[] =
-  LIVING_ROOM_OBJECTS;
-
 export const PALACE_OBJECTS_BY_ID: Record<
   PalaceObjectId,
   PalaceRoomObjectDefinition

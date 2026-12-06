@@ -651,6 +651,14 @@ describe('Material API (/api/materials)', () => {
         callOrder.push('concept-progress');
         return { acknowledged: true, deletedCount: 1 };
       }) as never);
+      vi.spyOn(PalaceAssignment, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('palace-assignments');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
+      vi.spyOn(PalaceRoomPreference, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('palace-room-preferences');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
       vi.spyOn(MaterialStructuringJob, 'deleteMany').mockImplementation((async () => {
         callOrder.push('structuring-jobs');
         return { acknowledged: true, deletedCount: 1 };
@@ -721,6 +729,8 @@ describe('Material API (/api/materials)', () => {
         'budget-ledgers',
         'learning-sessions',
         'concept-progress',
+        'palace-assignments',
+        'palace-room-preferences',
         'structuring-jobs',
         'visual-interpretations',
         'visual-occurrences',
