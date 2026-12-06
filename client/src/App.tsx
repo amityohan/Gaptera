@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute';
 import { AppShell } from './components/layout/AppShell';
+import { AuthLayout } from './components/layout/AuthLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { LearningSessionPage } from './pages/LearningSessionPage';
 import { LoginPage } from './pages/LoginPage';
@@ -23,8 +24,10 @@ function App() {
   return (
     <Routes>
       <Route element={<PublicOnlyRoute />}>
-        <Route path="login" element={<LoginPage />} />
-        <Route path="register" element={<RegisterPage />} />
+        <Route element={<AuthLayout />}>
+          <Route path="login" element={<LoginPage />} />
+          <Route path="register" element={<RegisterPage />} />
+        </Route>
       </Route>
 
       <Route element={<ProtectedRoute />}>

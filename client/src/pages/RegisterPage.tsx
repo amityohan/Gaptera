@@ -1,6 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { AuthLayout } from '../components/layout/AuthLayout';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { useAuth } from '../hooks/useAuth';
@@ -120,10 +119,19 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthLayout
-      title="Create your account"
-      subtitle="Start mapping concepts, finding gaps, and building your Memory Palace."
-    >
+    <section aria-labelledby="register-heading">
+      <div className="mb-6">
+        <h1
+          id="register-heading"
+          className="font-display text-2xl font-extrabold tracking-tight text-text-primary sm:text-[1.75rem]"
+        >
+          Create your account
+        </h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
+          Start learning differently — build a better way to understand and remember.
+        </p>
+      </div>
+
       <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
         {formError && (
           <div
@@ -225,6 +233,6 @@ export function RegisterPage() {
           Sign in
         </Link>
       </p>
-    </AuthLayout>
+    </section>
   );
 }
