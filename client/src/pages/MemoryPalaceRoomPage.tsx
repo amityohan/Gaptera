@@ -68,34 +68,32 @@ const LEGEND_ORDER: readonly LandmarkKnowledgeStatus[] = [
   'not_assessed',
 ];
 
+function readIsDarkTheme(): boolean {
+  if (typeof document === 'undefined') return false;
+  const meta = document.querySelector<HTMLMetaElement>(
+    'meta[name="color-scheme"]',
+  );
+  if (meta?.content === 'dark') return true;
+  if (meta?.content === 'light') return false;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
+
 function useIsDarkTheme(): boolean {
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    const themeAttr = document.documentElement.getAttribute('data-theme');
-    if (themeAttr === 'dark') return true;
-    if (themeAttr === 'light') return false;
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  });
+  const [isDark, setIsDark] = useState<boolean>(readIsDarkTheme);
 
   useEffect(() => {
-    const update = () => {
-      const themeAttr = document.documentElement.getAttribute('data-theme');
-      if (themeAttr === 'dark') {
-        setIsDark(true);
-      } else if (themeAttr === 'light') {
-        setIsDark(false);
-      } else {
-        setIsDark(
-          window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
-        );
-      }
-    };
+    const update = () => setIsDark(readIsDarkTheme());
 
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="color-scheme"]',
+    );
     const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
+    if (meta) {
+      observer.observe(meta, {
+        attributes: true,
+        attributeFilter: ['content'],
+      });
+    }
     const media = window.matchMedia?.('(prefers-color-scheme: dark)');
     media?.addEventListener?.('change', update);
     return () => {

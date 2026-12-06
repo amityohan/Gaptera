@@ -101,7 +101,7 @@ export function SelectableObjectWrapper({
 
   const showTooltip =
     isInteractive &&
-    (hovered || isSelected) &&
+    hovered &&
     (mode === 'customize' || isAssigned);
 
   return (

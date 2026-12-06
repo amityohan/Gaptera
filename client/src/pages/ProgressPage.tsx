@@ -49,6 +49,7 @@ export function ProgressPage() {
   const [startingConceptId, setStartingConceptId] = useState<string | null>(
     null,
   );
+  const [actionError, setActionError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -86,12 +87,20 @@ export function ProgressPage() {
   const handlePracticeWeak = async (materialId: string, conceptId: string) => {
     if (startingConceptId) return;
     setStartingConceptId(conceptId);
+    setActionError(null);
     try {
       const { session } = await createLearningSession(materialId, {
         conceptId,
       });
       navigate(
         `/learn/session/${encodeURIComponent(session.id)}?returnTo=${encodeURIComponent('/progress')}`,
+      );
+    } catch (error) {
+      if (!isMountedRef.current) return;
+      setActionError(
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : 'Unable to start practice session right now.',
       );
     } finally {
       if (isMountedRef.current) {
@@ -139,6 +148,15 @@ export function ProgressPage() {
           </Button>
         </div>
       </Card>
+
+      {actionError ? (
+        <Card
+          role="alert"
+          className="border-coral-border bg-surface-coral p-4 text-xs text-coral-ink"
+        >
+          {actionError}
+        </Card>
+      ) : null}
 
       {errorMessage ? (
         <Card

@@ -696,13 +696,23 @@ describe('Materials content structuring real-MongoDB integration', () => {
       expect(v2Status.latestJob.cacheMisses).toBe(0);
       expect(generateSpy).toHaveBeenCalledTimes(1); // Still 1: served from stage cache!
 
-      // Regenerate (v3) with DIFFERENT profile ('balanced') -> cache invalidated, calls Gemini once more
-      const balancedRegenRes = await request(diApp)
+      // User-initiated balanced profile is blocked with 403 PROFILE_NOT_AVAILABLE in V1
+      const balancedBlockedRes = await request(diApp)
         .post(`/api/materials/${materialId}/structure`)
         .set('Origin', VALID_ORIGIN)
         .set('Cookie', owner.cookie)
         .send({ regenerate: true, profile: 'balanced' });
-      expect(balancedRegenRes.status).toBe(202);
+      expect(balancedBlockedRes.status).toBe(403);
+      expect(balancedBlockedRes.body.code).toBe('PROFILE_NOT_AVAILABLE');
+
+      // Invalidate stage cache -> Regenerate (v3) with economy calls Gemini once more
+      await StructuringStageCache.deleteMany({ userId: owner.userId });
+      const uncachedRegenRes = await request(diApp)
+        .post(`/api/materials/${materialId}/structure`)
+        .set('Origin', VALID_ORIGIN)
+        .set('Cookie', owner.cookie)
+        .send({ regenerate: true, profile: 'economy' });
+      expect(uncachedRegenRes.status).toBe(202);
 
       const v3Status = await pollUntilSettled(owner.cookie, materialId);
       expect(v3Status.structuringStatus).toBe('ready');
@@ -721,7 +731,7 @@ describe('Materials content structuring real-MongoDB integration', () => {
       expect(usageDocs[1].inputTokens).toBe(0);
       expect(usageDocs[1].estimatedCostUsd).toBe(0);
       expect(usageDocs[2].outcome).toBe('succeeded');
-      expect(usageDocs[2].profile).toBe('balanced');
+      expect(usageDocs[2].profile).toBe('economy');
 
       // Ownership boundary & cross-user cache isolation
       const otherStructRes = await request(diApp)
@@ -1849,7 +1859,7 @@ describe('Materials content structuring real-MongoDB integration', () => {
         .post(`/api/materials/${materialId}/structure`)
         .set('Origin', VALID_ORIGIN)
         .set('Cookie', owner.cookie)
-        .send({ profile: 'balanced' });
+        .send({ profile: 'economy' });
       expect(enqueueV1.status).toBe(202);
 
       for (let i = 0; i < 60; i++) {
@@ -1893,7 +1903,7 @@ describe('Materials content structuring real-MongoDB integration', () => {
         .post(`/api/materials/${materialId}/structure`)
         .set('Origin', VALID_ORIGIN)
         .set('Cookie', owner.cookie)
-        .send({ regenerate: true, profile: 'balanced' });
+        .send({ regenerate: true, profile: 'economy' });
       expect(enqueueV2.status).toBe(202);
 
       for (let i = 0; i < 60; i++) {

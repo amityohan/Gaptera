@@ -258,7 +258,7 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
     expect(processRes.status).toBe(200);
 
     await structuringService.structureMaterial(owner.userId, materialId, {
-      profile: 'balanced',
+      profile: 'economy',
     });
 
     const structureRes = await request(app)
@@ -441,7 +441,7 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
     // Regenerate material to v2 and confirm v1 structured records were purged
     await structuringService.structureMaterial(owner.userId, materialId, {
       regenerate: true,
-      profile: 'balanced',
+      profile: 'economy',
     });
     expect(
       await Concept.countDocuments({ materialId, generationVersion: 1 }),

@@ -571,7 +571,7 @@ async function loadUserLearningSnapshot(
       tzOffsetMinutes,
     );
     const isDueNow = category === 'overdue';
-    if (isDueNow) {
+    if (category === 'overdue' || category === 'due_today') {
       matStats.dueForRevisionCount += 1;
     }
 
