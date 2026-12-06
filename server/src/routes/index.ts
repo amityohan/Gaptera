@@ -3,6 +3,7 @@ import type { LearningSessionService } from '../services/learning/learningSessio
 import type { ContentStructuringService } from '../services/structuring/contentStructuring.service.js';
 import authRoutes from './auth.routes.js';
 import healthRoutes from './health.routes.js';
+import { createLearningRoutes } from './learning.routes.js';
 import { createLearningSessionRoutes } from './learningSession.routes.js';
 import { createMaterialRoutes } from './material.routes.js';
 
@@ -26,6 +27,7 @@ export function createApiRouter(
     '/learning-sessions',
     createLearningSessionRoutes(deps.learningSessionService),
   );
+  apiRouter.use('/learning', createLearningRoutes());
 
   return apiRouter;
 }
