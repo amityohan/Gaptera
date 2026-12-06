@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarClock,
   Compass,
   LayoutDashboard,
   Settings,
@@ -21,6 +22,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: BookOpen,
     description: 'Study notes, textbooks, and uploaded sources',
     accent: 'blue',
+  },
+  {
+    label: 'Revision',
+    path: '/revision',
+    icon: CalendarClock,
+    description: 'Spaced repetition queue across all your study materials',
+    accent: 'violet',
   },
   {
     label: 'Memory Palace',

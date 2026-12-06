@@ -295,6 +295,11 @@ export interface PublicConceptProgress {
   lastAssessedAt: string;
   latestSessionId: string;
   sourcePages: number[];
+  nextRevisionAt?: string | null;
+  revisionIntervalMinutes?: number;
+  consecutiveCoveredCount?: number;
+  lastReviewedAt?: string | null;
+  isDueForRevision?: boolean;
 }
 
 export interface PublicUnassessedConcept {
@@ -452,6 +457,176 @@ export interface SetPalaceRoomEnvironmentPayload {
 export interface SetPalaceRoomEnvironmentResponse {
   preference: PublicPalaceRoomPreference;
   clearedAssignmentsCount: number;
+}
+
+export type RevisionCategory = 'overdue' | 'due_today' | 'upcoming';
+
+export interface RevisionPalaceLocation {
+  materialId: string;
+  topicId: string;
+  roomSectionId: string;
+  objectId: PalaceObjectId;
+  environmentId: PalaceEnvironmentId;
+}
+
+export interface PublicRevisionItem {
+  conceptId: string;
+  conceptTitle: string;
+  materialId: string;
+  materialTitle: string;
+  topicId: string;
+  topicTitle: string;
+  latestStatus: ConceptGapStatus;
+  attemptCount: number;
+  lastAssessedAt: string;
+  nextRevisionAt: string;
+  revisionIntervalMinutes: number;
+  consecutiveCoveredCount: number;
+  category: RevisionCategory;
+  sourcePages: number[];
+  palaceLocation: RevisionPalaceLocation | null;
+}
+
+export interface PublicUnassessedRevisionItem {
+  conceptId: string;
+  conceptTitle: string;
+  materialId: string;
+  materialTitle: string;
+  topicId: string;
+  topicTitle: string;
+  sourcePages: number[];
+  palaceLocation: RevisionPalaceLocation | null;
+}
+
+export interface GlobalRevisionQueueResponse {
+  generatedAt: string;
+  summary: {
+    overdueCount: number;
+    dueTodayCount: number;
+    upcomingCount: number;
+    notAssessedCount: number;
+    totalDueNow: number;
+  };
+  materials: Array<{ id: string; title: string }>;
+  overdue: PublicRevisionItem[];
+  dueToday: PublicRevisionItem[];
+  upcoming: PublicRevisionItem[];
+  notAssessed: PublicUnassessedRevisionItem[];
+}
+
+export interface DashboardActivityDay {
+  dateKey: string;
+  label: string;
+  completedSessions: number;
+}
+
+export interface DashboardRecentMaterial {
+  id: string;
+  title: string;
+  status: PublicMaterial['status'];
+  structuringStatus: MaterialStructuringStatus;
+  activeStructuringVersion: number;
+  conceptCount: number;
+  assessmentCoveragePercent: number | null;
+  coveredPercent: number | null;
+  updatedAt: string;
+}
+
+export interface LearningDashboardResponse {
+  generatedAt: string;
+  summary: {
+    dueForRevisionCount: number;
+    overdueCount: number;
+    dueTodayCount: number;
+    coveredCount: number;
+    needsAttentionCount: number;
+    completedSessionsCount: number;
+    structuredMaterialsCount: number;
+    totalMaterialsCount: number;
+    totalActiveConcepts: number;
+  };
+  todaysRevisions: PublicRevisionItem[];
+  inProgressSession: {
+    sessionId: string;
+    materialId: string;
+    materialTitle: string;
+    title: string;
+    scopeType: 'topic' | 'concept';
+    updatedAt: string;
+  } | null;
+  recentActivity: DashboardActivityDay[];
+  recentMaterials: DashboardRecentMaterial[];
+  featuredPalace: {
+    materialId: string;
+    materialTitle: string;
+    topicCount: number;
+    conceptCount: number;
+    assignedLandmarksCount: number;
+  } | null;
+}
+
+export interface GlobalMaterialProgressItem {
+  materialId: string;
+  materialTitle: string;
+  activeGenerationVersion: number;
+  totalConcepts: number;
+  assessedCount: number;
+  notAssessedCount: number;
+  coveredCount: number;
+  partialCount: number;
+  incorrectCount: number;
+  missingCount: number;
+  assessmentCoveragePercent: number;
+  coveredPercent: number;
+  dueForRevisionCount: number;
+}
+
+export interface GlobalWeakConceptItem {
+  conceptId: string;
+  conceptTitle: string;
+  materialId: string;
+  materialTitle: string;
+  topicId: string;
+  topicTitle: string;
+  latestStatus: Exclude<ConceptGapStatus, 'covered'>;
+  attemptCount: number;
+  lastAssessedAt: string;
+  nextRevisionAt: string;
+  isDueForRevision: boolean;
+  sourcePages: number[];
+  palaceLocation: RevisionPalaceLocation | null;
+}
+
+export interface GlobalSessionHistoryItem {
+  sessionId: string;
+  materialId: string;
+  materialTitle: string;
+  title: string;
+  scopeType: 'topic' | 'concept';
+  generationVersion: number;
+  isHistoricalGeneration: boolean;
+  overallScore: number;
+  evaluatedAt: string;
+}
+
+export interface GlobalLearningProgressResponse {
+  generatedAt: string;
+  summary: {
+    totalConcepts: number;
+    assessedCount: number;
+    notAssessedCount: number;
+    coveredCount: number;
+    partialCount: number;
+    incorrectCount: number;
+    missingCount: number;
+    assessmentCoveragePercent: number;
+    coveredPercent: number;
+    totalCompletedSessions: number;
+    dueForRevisionCount: number;
+  };
+  materials: GlobalMaterialProgressItem[];
+  weakConcepts: GlobalWeakConceptItem[];
+  recentSessions: GlobalSessionHistoryItem[];
 }
 
 export interface UpsertPalaceAssignmentPayload {

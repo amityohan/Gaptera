@@ -13,6 +13,13 @@ import {
 import { Material } from '../../models/material.model.js';
 import { Topic } from '../../models/topic.model.js';
 import { AppError } from '../../utils/appError.js';
+import {
+  computeNextRevisionSchedule,
+  COVERED_INTERVAL_DAYS,
+  INCORRECT_OR_MISSING_INTERVAL_MINUTES,
+  MINUTES_PER_DAY,
+  PARTIAL_INTERVAL_MINUTES,
+} from './revisionScheduler.js';
 
 export interface PublicUnassessedConcept {
   conceptId: string;
@@ -129,6 +136,10 @@ export async function recordCompletedSessionProgress(
       conceptId,
     };
 
+    const coveredIntervalsMinutes = COVERED_INTERVAL_DAYS.map(
+      (days) => days * MINUTES_PER_DAY,
+    );
+
     const tryAtomicUpdate = () =>
       ConceptProgress.findOneAndUpdate(
         {
@@ -146,6 +157,7 @@ export async function recordCompletedSessionProgress(
               topicId: session.topicId,
               topicTitle: session.topicTitle,
               lastAssessedAt: evaluatedAt,
+              lastReviewedAt: evaluatedAt,
               latestSessionId: session._id,
               attemptCount: { $add: ['$attemptCount', 1] },
               coveredCount: {
@@ -160,8 +172,48 @@ export async function recordCompletedSessionProgress(
               missingCount: {
                 $add: ['$missingCount', status === 'missing' ? 1 : 0],
               },
+              consecutiveCoveredCount:
+                status === 'covered'
+                  ? { $add: [{ $ifNull: ['$consecutiveCoveredCount', 0] }, 1] }
+                  : 0,
               processedSessionIds: {
                 $concatArrays: ['$processedSessionIds', [session._id]],
+              },
+            },
+          },
+          {
+            $set: {
+              revisionIntervalMinutes:
+                status === 'incorrect' || status === 'missing'
+                  ? INCORRECT_OR_MISSING_INTERVAL_MINUTES
+                  : status === 'partial'
+                    ? PARTIAL_INTERVAL_MINUTES
+                    : {
+                        $arrayElemAt: [
+                          coveredIntervalsMinutes,
+                          {
+                            $min: [
+                              {
+                                $max: [
+                                  { $subtract: ['$consecutiveCoveredCount', 1] },
+                                  0,
+                                ],
+                              },
+                              coveredIntervalsMinutes.length - 1,
+                            ],
+                          },
+                        ],
+                      },
+            },
+          },
+          {
+            $set: {
+              nextRevisionAt: {
+                $dateAdd: {
+                  startDate: evaluatedAt,
+                  unit: 'minute',
+                  amount: '$revisionIntervalMinutes',
+                },
               },
             },
           },
@@ -183,6 +235,7 @@ export async function recordCompletedSessionProgress(
       continue;
     }
 
+    const initialSchedule = computeNextRevisionSchedule(status, 0, evaluatedAt);
     try {
       await ConceptProgress.create({
         ...filterBase,
@@ -201,6 +254,10 @@ export async function recordCompletedSessionProgress(
         lastAssessedAt: evaluatedAt,
         latestSessionId: session._id,
         processedSessionIds: [session._id],
+        nextRevisionAt: initialSchedule.nextRevisionAt,
+        revisionIntervalMinutes: initialSchedule.revisionIntervalMinutes,
+        consecutiveCoveredCount: initialSchedule.consecutiveCoveredCount,
+        lastReviewedAt: initialSchedule.lastReviewedAt,
       });
     } catch (error) {
       if (isDuplicateKeyError(error)) {

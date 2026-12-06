@@ -12,6 +12,7 @@ import { MemoryPalacePage } from './pages/MemoryPalacePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RevisionPage } from './pages/RevisionPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const MemoryPalaceRoomPage = lazy(
@@ -31,6 +32,7 @@ function App() {
           <Route index element={<DashboardPage />} />
           <Route path="materials" element={<MaterialsPage />} />
           <Route path="materials/:id" element={<MaterialDetailPage />} />
+          <Route path="revision" element={<RevisionPage />} />
           <Route
             path="learn/session/:sessionId"
             element={<LearningSessionPage />}

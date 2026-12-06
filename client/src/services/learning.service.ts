@@ -1,5 +1,8 @@
 import type {
   CreateLearningSessionPayload,
+  GlobalLearningProgressResponse,
+  GlobalRevisionQueueResponse,
+  LearningDashboardResponse,
   LearningSessionResponse,
   LearningSessionsListResponse,
   MaterialLearningProgressResponse,
@@ -153,5 +156,39 @@ export function setTopicPalaceRoomEnvironment(
       method: 'PUT',
       body: JSON.stringify(payload),
     },
+  );
+}
+
+export function getGlobalRevisionQueue(filters: {
+  materialId?: string;
+  status?: string;
+  category?: string;
+} = {}): Promise<GlobalRevisionQueueResponse> {
+  const params = new URLSearchParams({
+    tzOffsetMinutes: String(new Date().getTimezoneOffset()),
+  });
+  if (filters.materialId) params.set('materialId', filters.materialId);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.category) params.set('category', filters.category);
+  return apiRequest<GlobalRevisionQueueResponse>(
+    `/learning/revisions?${params.toString()}`,
+  );
+}
+
+export function getLearningDashboard(): Promise<LearningDashboardResponse> {
+  const params = new URLSearchParams({
+    tzOffsetMinutes: String(new Date().getTimezoneOffset()),
+  });
+  return apiRequest<LearningDashboardResponse>(
+    `/learning/dashboard?${params.toString()}`,
+  );
+}
+
+export function getGlobalLearningProgress(): Promise<GlobalLearningProgressResponse> {
+  const params = new URLSearchParams({
+    tzOffsetMinutes: String(new Date().getTimezoneOffset()),
+  });
+  return apiRequest<GlobalLearningProgressResponse>(
+    `/learning/progress?${params.toString()}`,
   );
 }

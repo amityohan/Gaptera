@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Brain,
+  CalendarClock,
   Compass,
   Loader2,
   RefreshCw,
@@ -72,10 +73,22 @@ export function LearningSessionPage() {
   const { user } = useAuth();
 
   const rawReturnTo = searchParams.get('returnTo');
-  const memoryPalaceReturnUrl =
-    rawReturnTo && rawReturnTo.startsWith('/memory-palace/')
-      ? rawReturnTo
-      : null;
+  const validatedReturnTarget = (() => {
+    if (!rawReturnTo || rawReturnTo.startsWith('//')) return null;
+    if (rawReturnTo.startsWith('/memory-palace/')) {
+      return { url: rawReturnTo, label: 'Return to Memory Palace', kind: 'palace' as const };
+    }
+    if (rawReturnTo === '/revision' || rawReturnTo.startsWith('/revision?')) {
+      return { url: rawReturnTo, label: 'Return to Revision', kind: 'revision' as const };
+    }
+    if (rawReturnTo === '/progress') {
+      return { url: rawReturnTo, label: 'Return to Progress', kind: 'progress' as const };
+    }
+    if (rawReturnTo === '/') {
+      return { url: rawReturnTo, label: 'Return to Dashboard', kind: 'dashboard' as const };
+    }
+    return null;
+  })();
 
   const textareaId = useId();
   const hintId = useId();
@@ -394,8 +407,8 @@ export function LearningSessionPage() {
         return;
       }
       navigate(
-        memoryPalaceReturnUrl
-          ? `/learn/session/${encodeURIComponent(nextSession.id)}?returnTo=${encodeURIComponent(memoryPalaceReturnUrl)}`
+        validatedReturnTarget
+          ? `/learn/session/${encodeURIComponent(nextSession.id)}?returnTo=${encodeURIComponent(validatedReturnTarget.url)}`
           : `/learn/session/${encodeURIComponent(nextSession.id)}`,
       );
     } catch (error) {
@@ -420,17 +433,27 @@ export function LearningSessionPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           to={
-            memoryPalaceReturnUrl ??
+            validatedReturnTarget?.url ??
             (session
               ? `/materials/${encodeURIComponent(session.materialId)}`
               : '/materials')
           }
           className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-elevated hover:text-text-primary"
         >
-          {memoryPalaceReturnUrl ? (
+          {validatedReturnTarget?.kind === 'palace' ? (
             <>
               <Compass className="h-4 w-4 text-mint-ink" aria-hidden="true" />
-              <span>Return to Memory Palace</span>
+              <span>{validatedReturnTarget.label}</span>
+            </>
+          ) : validatedReturnTarget?.kind === 'revision' ? (
+            <>
+              <CalendarClock className="h-4 w-4 text-violet-ink" aria-hidden="true" />
+              <span>{validatedReturnTarget.label}</span>
+            </>
+          ) : validatedReturnTarget ? (
+            <>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>{validatedReturnTarget.label}</span>
             </>
           ) : (
             <>
@@ -582,7 +605,7 @@ export function LearningSessionPage() {
               isStartingAnother={isStartingAnother}
               startAnotherError={startAnotherError}
               onStartAnotherSession={() => void handleStartAnotherSession()}
-              memoryPalaceReturnUrl={memoryPalaceReturnUrl}
+              returnDestination={validatedReturnTarget}
             />
           ) : session.status === 'failed' ? (
             <Card className="border-coral-border bg-surface-coral p-6 sm:p-8">

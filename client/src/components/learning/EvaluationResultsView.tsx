@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   CircleDashed,
@@ -35,7 +36,11 @@ interface EvaluationResultsViewProps {
   isStartingAnother: boolean;
   startAnotherError: string | null;
   onStartAnotherSession: () => void;
-  memoryPalaceReturnUrl?: string | null;
+  returnDestination?: {
+    url: string;
+    label: string;
+    kind: 'palace' | 'revision' | 'progress' | 'dashboard';
+  } | null;
 }
 
 const GAP_STATUS_META: Record<
@@ -102,7 +107,7 @@ export function EvaluationResultsView({
   isStartingAnother,
   startAnotherError,
   onStartAnotherSession,
-  memoryPalaceReturnUrl = null,
+  returnDestination = null,
 }: EvaluationResultsViewProps) {
   const [activeFilter, setActiveFilter] = useState<GapFilter>('all');
   const [openConceptIds, setOpenConceptIds] = useState<Set<string>>(() => {
@@ -649,13 +654,21 @@ export function EvaluationResultsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {memoryPalaceReturnUrl ? (
+            {returnDestination ? (
               <Link
-                to={memoryPalaceReturnUrl}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border border-mint-border bg-surface-mint px-3.5 py-2 text-xs font-semibold text-mint-ink transition-colors hover:opacity-90"
+                to={returnDestination.url}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border px-3.5 py-2 text-xs font-semibold transition-colors hover:opacity-90 ${
+                  returnDestination.kind === 'palace'
+                    ? 'border-mint-border bg-surface-mint text-mint-ink'
+                    : 'border-violet-border bg-surface-violet text-violet-ink'
+                }`}
               >
-                <Compass className="h-4 w-4" aria-hidden="true" />
-                <span>Return to Memory Palace</span>
+                {returnDestination.kind === 'palace' ? (
+                  <Compass className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{returnDestination.label}</span>
               </Link>
             ) : null}
 

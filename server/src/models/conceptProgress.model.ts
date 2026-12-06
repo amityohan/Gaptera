@@ -8,6 +8,7 @@ import type {
   ConceptGapStatus,
   EvaluationConfidence,
 } from './learningSession.model.js';
+import { resolveEffectiveRevisionSchedule } from '../services/learning/revisionScheduler.js';
 
 export type ProgressTrend = 'improved' | 'regressed' | 'steady' | 'new';
 
@@ -31,6 +32,10 @@ export interface IConceptProgress {
   lastAssessedAt: Date;
   latestSessionId: Types.ObjectId;
   processedSessionIds: Types.ObjectId[];
+  nextRevisionAt: Date | null;
+  revisionIntervalMinutes: number;
+  consecutiveCoveredCount: number;
+  lastReviewedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +61,11 @@ export interface PublicConceptProgress {
   lastAssessedAt: string;
   latestSessionId: string;
   sourcePages: number[];
+  nextRevisionAt: string | null;
+  revisionIntervalMinutes: number;
+  consecutiveCoveredCount: number;
+  lastReviewedAt: string | null;
+  isDueForRevision: boolean;
 }
 
 const STATUS_RANK: Record<ConceptGapStatus, number> = {
@@ -154,6 +164,24 @@ const conceptProgressSchema = new Schema<IConceptProgress>(
       default: [],
       required: true,
     },
+    nextRevisionAt: {
+      type: Date,
+      default: null,
+    },
+    revisionIntervalMinutes: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    consecutiveCoveredCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    lastReviewedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     collection: 'concept_progress',
@@ -166,6 +194,7 @@ conceptProgressSchema.index(
   { unique: true },
 );
 conceptProgressSchema.index({ userId: 1, materialId: 1, generationVersion: 1 });
+conceptProgressSchema.index({ userId: 1, nextRevisionAt: 1 });
 
 export const ConceptProgress: Model<IConceptProgress> =
   (mongoose.models.ConceptProgress as Model<IConceptProgress> | undefined) ??
@@ -174,7 +203,9 @@ export const ConceptProgress: Model<IConceptProgress> =
 export function toPublicConceptProgress(
   doc: HydratedDocument<IConceptProgress>,
   sourcePages: number[] = [],
+  now: Date = new Date(),
 ): PublicConceptProgress {
+  const schedule = resolveEffectiveRevisionSchedule(doc);
   return {
     id: String(doc._id),
     materialId: String(doc.materialId),
@@ -196,5 +227,10 @@ export function toPublicConceptProgress(
     lastAssessedAt: doc.lastAssessedAt.toISOString(),
     latestSessionId: String(doc.latestSessionId),
     sourcePages,
+    nextRevisionAt: schedule.nextRevisionAt.toISOString(),
+    revisionIntervalMinutes: schedule.revisionIntervalMinutes,
+    consecutiveCoveredCount: schedule.consecutiveCoveredCount,
+    lastReviewedAt: schedule.lastReviewedAt.toISOString(),
+    isDueForRevision: schedule.nextRevisionAt.getTime() <= now.getTime(),
   };
 }

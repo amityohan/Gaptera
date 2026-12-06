@@ -17,6 +17,10 @@ import { useEffect, useState } from 'react';
 import { getVisualAssetImageUrl } from '../../services/learning.service';
 import { formatMaterialDate } from '../../utils/materialFormatters';
 import {
+  formatLocalDateTime,
+  formatRevisionInterval,
+} from '../../utils/revisionFormatters';
+import {
   LANDMARK_STATUS_META,
   type RoomObjectState,
 } from '../../utils/memoryPalaceLayout';
@@ -94,6 +98,10 @@ export function ConceptLandmarkPanel({
   const primaryPage = landmark.concept.sourcePages[0]?.pageNumber ?? null;
   const attemptCount = landmark.progress?.attemptCount ?? 0;
   const lastAssessedAt = landmark.progress?.lastAssessedAt ?? null;
+  const nextRevisionAt = landmark.progress?.nextRevisionAt ?? null;
+  const revisionIntervalMinutes =
+    landmark.progress?.revisionIntervalMinutes ?? 0;
+  const isDueForRevision = landmark.progress?.isDueForRevision === true;
   const memoryCue = landmark.assignment.personalMemoryAssociation.trim();
 
   return (
@@ -103,6 +111,9 @@ export function ConceptLandmarkPanel({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone={statusMeta.badgeTone}>{statusMeta.label}</Badge>
+              {isDueForRevision ? (
+                <Badge tone="amber">Due for revision</Badge>
+              ) : null}
               <span className="text-[11px] font-medium text-text-muted">
                 {landmark.objectDef.objectLabel} · {landmark.objectDef.areaLabel}
               </span>
@@ -159,6 +170,17 @@ export function ConceptLandmarkPanel({
               {lastAssessedAt ? formatMaterialDate(lastAssessedAt) : '—'}
             </p>
           </div>
+          {nextRevisionAt ? (
+            <div className="col-span-2 border-t border-border-subtle pt-2">
+              <p className="text-[11px] text-text-muted">Next revision</p>
+              <p className="mt-0.5 font-semibold text-text-primary">
+                {formatLocalDateTime(nextRevisionAt)}
+                {revisionIntervalMinutes > 0
+                  ? ` · Interval ${formatRevisionInterval(revisionIntervalMinutes)}`
+                  : ''}
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <p className="text-xs leading-relaxed text-text-secondary">

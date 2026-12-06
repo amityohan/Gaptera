@@ -181,6 +181,24 @@ export function SelectableObjectWrapper({
                 />
               </mesh>
             ) : null}
+            {/* Subtle outer due-for-revision halo (preserves knowledge-status color) */}
+            {isAssigned && objectState.progress?.isDueForRevision ? (
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>
+                <ringGeometry
+                  args={[
+                    objectState.objectDef.baseRadius * 1.09,
+                    objectState.objectDef.baseRadius * 1.17,
+                    32,
+                  ]}
+                />
+                <meshStandardMaterial
+                  color="#e5a93b"
+                  emissive="#c98a1c"
+                  emissiveIntensity={0.45}
+                  roughness={0.4}
+                />
+              </mesh>
+            ) : null}
           </group>
         )
       ) : null}
