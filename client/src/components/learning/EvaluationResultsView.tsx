@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleDashed,
+  Compass,
   HelpCircle,
   Lightbulb,
   Loader2,
@@ -34,6 +35,7 @@ interface EvaluationResultsViewProps {
   isStartingAnother: boolean;
   startAnotherError: string | null;
   onStartAnotherSession: () => void;
+  memoryPalaceReturnUrl?: string | null;
 }
 
 const GAP_STATUS_META: Record<
@@ -100,6 +102,7 @@ export function EvaluationResultsView({
   isStartingAnother,
   startAnotherError,
   onStartAnotherSession,
+  memoryPalaceReturnUrl = null,
 }: EvaluationResultsViewProps) {
   const [activeFilter, setActiveFilter] = useState<GapFilter>('all');
   const [openConceptIds, setOpenConceptIds] = useState<Set<string>>(() => {
@@ -646,6 +649,16 @@ export function EvaluationResultsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {memoryPalaceReturnUrl ? (
+              <Link
+                to={memoryPalaceReturnUrl}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border border-mint-border bg-surface-mint px-3.5 py-2 text-xs font-semibold text-mint-ink transition-colors hover:opacity-90"
+              >
+                <Compass className="h-4 w-4" aria-hidden="true" />
+                <span>Return to Memory Palace</span>
+              </Link>
+            ) : null}
+
             {firstWeakConceptWithPage ? (
               <Link
                 to={`/materials/${encodeURIComponent(session.materialId)}?page=${firstWeakConceptWithPage.sourcePages[0]}`}

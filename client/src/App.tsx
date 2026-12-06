@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute';
@@ -12,6 +13,10 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SettingsPage } from './pages/SettingsPage';
+
+const MemoryPalaceRoomPage = lazy(
+  () => import('./pages/MemoryPalaceRoomPage'),
+);
 
 function App() {
   return (
@@ -31,6 +36,20 @@ function App() {
             element={<LearningSessionPage />}
           />
           <Route path="memory-palace" element={<MemoryPalacePage />} />
+          <Route
+            path="memory-palace/:materialId"
+            element={
+              <Suspense
+                fallback={
+                  <div className="rounded-[var(--radius-md)] border border-border-subtle bg-surface p-8 text-center text-sm text-text-secondary">
+                    Loading 3D Memory Palace…
+                  </div>
+                }
+              >
+                <MemoryPalaceRoomPage />
+              </Suspense>
+            }
+          />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />

@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Brain,
+  Compass,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -15,7 +16,7 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { EvaluationResultsView } from '../components/learning/EvaluationResultsView';
 import { VoiceExplanationControls } from '../components/learning/VoiceExplanationControls';
 import { Badge } from '../components/ui/Badge';
@@ -66,8 +67,15 @@ function getStatusBadge(status: PublicLearningSession['status']): {
 
 export function LearningSessionPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+
+  const rawReturnTo = searchParams.get('returnTo');
+  const memoryPalaceReturnUrl =
+    rawReturnTo && rawReturnTo.startsWith('/memory-palace/')
+      ? rawReturnTo
+      : null;
 
   const textareaId = useId();
   const hintId = useId();
@@ -385,7 +393,11 @@ export function LearningSessionPage() {
       if (!isMountedRef.current) {
         return;
       }
-      navigate(`/learn/session/${encodeURIComponent(nextSession.id)}`);
+      navigate(
+        memoryPalaceReturnUrl
+          ? `/learn/session/${encodeURIComponent(nextSession.id)}?returnTo=${encodeURIComponent(memoryPalaceReturnUrl)}`
+          : `/learn/session/${encodeURIComponent(nextSession.id)}`,
+      );
     } catch (error) {
       if (!isMountedRef.current) {
         return;
@@ -405,21 +417,31 @@ export function LearningSessionPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       {/* Back navigation */}
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           to={
-            session
+            memoryPalaceReturnUrl ??
+            (session
               ? `/materials/${encodeURIComponent(session.materialId)}`
-              : '/materials'
+              : '/materials')
           }
           className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-elevated hover:text-text-primary"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>
-            {material?.originalFileName
-              ? `Back to ${material.originalFileName}`
-              : 'Back to Material'}
-          </span>
+          {memoryPalaceReturnUrl ? (
+            <>
+              <Compass className="h-4 w-4 text-mint-ink" aria-hidden="true" />
+              <span>Return to Memory Palace</span>
+            </>
+          ) : (
+            <>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {material?.originalFileName
+                  ? `Back to ${material.originalFileName}`
+                  : 'Back to Material'}
+              </span>
+            </>
+          )}
         </Link>
       </div>
 
@@ -560,6 +582,7 @@ export function LearningSessionPage() {
               isStartingAnother={isStartingAnother}
               startAnotherError={startAnotherError}
               onStartAnotherSession={() => void handleStartAnotherSession()}
+              memoryPalaceReturnUrl={memoryPalaceReturnUrl}
             />
           ) : session.status === 'failed' ? (
             <Card className="border-coral-border bg-surface-coral p-6 sm:p-8">

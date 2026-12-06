@@ -9,6 +9,7 @@ import {
   uploadMaterialHandler,
 } from '../controllers/material.controller.js';
 import { createLearningSessionController } from '../controllers/learningSession.controller.js';
+import { createPalaceAssignmentController } from '../controllers/palaceAssignment.controller.js';
 import { createStructuringController } from '../controllers/structuring.controller.js';
 import {
   getMaterialVisualImageHandler,
@@ -36,6 +37,7 @@ export function createMaterialRoutes(
     createStructuringController(structuringService);
   const learningController =
     createLearningSessionController(learningService);
+  const palaceController = createPalaceAssignmentController();
 
   materialRoutes.post(
     '/',
@@ -141,6 +143,33 @@ export function createMaterialRoutes(
     requireAuth,
     requireDatabase,
     learningController.getMaterialLearningProgressHandler,
+  );
+  materialRoutes.get(
+    '/:id/palace/assignments',
+    requireAuth,
+    requireDatabase,
+    palaceController.listPalaceAssignmentsHandler,
+  );
+  materialRoutes.put(
+    '/:id/palace/assignments',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    palaceController.upsertPalaceAssignmentHandler,
+  );
+  materialRoutes.delete(
+    '/:id/palace/assignments/:assignmentId',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    palaceController.deletePalaceAssignmentHandler,
+  );
+  materialRoutes.put(
+    '/:id/palace/rooms/:topicId',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    palaceController.setPalaceRoomEnvironmentHandler,
   );
   materialRoutes.delete(
     '/:id',

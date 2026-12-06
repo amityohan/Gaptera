@@ -3,11 +3,16 @@ import type {
   LearningSessionResponse,
   LearningSessionsListResponse,
   MaterialLearningProgressResponse,
+  MaterialPalaceAssignmentsResponse,
   MaterialStructureResponse,
   MaterialStructuringStatusResponse,
+  PalaceAssignmentResponse,
+  SetPalaceRoomEnvironmentPayload,
+  SetPalaceRoomEnvironmentResponse,
   StartStructuringPayload,
   StartStructuringResponse,
   SubmitExplanationResponse,
+  UpsertPalaceAssignmentPayload,
 } from '../types/learning';
 import { API_BASE_URL, apiRequest } from './api';
 
@@ -100,6 +105,53 @@ export function submitLearningExplanation(
     {
       method: 'POST',
       body: JSON.stringify({ explanation }),
+    },
+  );
+}
+
+export function listMaterialPalaceAssignments(
+  materialId: string,
+): Promise<MaterialPalaceAssignmentsResponse> {
+  return apiRequest<MaterialPalaceAssignmentsResponse>(
+    `/materials/${encodeURIComponent(materialId)}/palace/assignments`,
+  );
+}
+
+export function upsertMaterialPalaceAssignment(
+  materialId: string,
+  payload: UpsertPalaceAssignmentPayload,
+): Promise<PalaceAssignmentResponse> {
+  return apiRequest<PalaceAssignmentResponse>(
+    `/materials/${encodeURIComponent(materialId)}/palace/assignments`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteMaterialPalaceAssignment(
+  materialId: string,
+  assignmentId: string,
+): Promise<{ deletedId: string }> {
+  return apiRequest<{ deletedId: string }>(
+    `/materials/${encodeURIComponent(materialId)}/palace/assignments/${encodeURIComponent(assignmentId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+export function setTopicPalaceRoomEnvironment(
+  materialId: string,
+  topicId: string,
+  payload: SetPalaceRoomEnvironmentPayload,
+): Promise<SetPalaceRoomEnvironmentResponse> {
+  return apiRequest<SetPalaceRoomEnvironmentResponse>(
+    `/materials/${encodeURIComponent(materialId)}/palace/rooms/${encodeURIComponent(topicId)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     },
   );
 }

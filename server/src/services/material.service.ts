@@ -17,6 +17,8 @@ import { MaterialPage, toPublicMaterialPage, type PublicMaterialPage } from '../
 import { MaterialStructuringJob } from '../models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../models/materialVisualOccurrence.model.js';
+import { PalaceAssignment } from '../models/palaceAssignment.model.js';
+import { PalaceRoomPreference } from '../models/palaceRoomPreference.model.js';
 import { Subtopic } from '../models/subtopic.model.js';
 import { Topic } from '../models/topic.model.js';
 import { VisualInterpretation } from '../models/visualInterpretation.model.js';
@@ -172,6 +174,8 @@ export async function deleteUserMaterial(
   await GenerationBudgetLedger.deleteMany({ materialId: material._id, userId });
   await LearningSession.deleteMany({ materialId: material._id, userId });
   await ConceptProgress.deleteMany({ materialId: material._id, userId });
+  await PalaceAssignment.deleteMany({ materialId: material._id, userId });
+  await PalaceRoomPreference.deleteMany({ materialId: material._id, userId });
   await MaterialStructuringJob.deleteMany({ materialId: material._id, userId });
   await VisualInterpretation.deleteMany({ materialId: material._id, userId });
   await MaterialVisualOccurrence.deleteMany({ materialId: material._id, userId });

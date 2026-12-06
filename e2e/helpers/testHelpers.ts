@@ -154,10 +154,16 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
         mongoose.connection.collection('visual_interpretations');
       const budgetLedgersCollection =
         mongoose.connection.collection('generation_budget_ledgers');
+      const palaceAssignmentsCollection =
+        mongoose.connection.collection('palace_assignments');
+      const palaceRoomPrefsCollection =
+        mongoose.connection.collection('palace_room_preferences');
 
       await Promise.all([
         learningSessionsCollection.deleteMany({ userId: { $in: userIds } }),
         conceptProgressCollection.deleteMany({ userId: { $in: userIds } }),
+        palaceAssignmentsCollection.deleteMany({ userId: { $in: userIds } }),
+        palaceRoomPrefsCollection.deleteMany({ userId: { $in: userIds } }),
         budgetLedgersCollection.deleteMany({ userId: { $in: userIds } }),
         visualInterpretationsCollection.deleteMany({
           userId: { $in: userIds },
