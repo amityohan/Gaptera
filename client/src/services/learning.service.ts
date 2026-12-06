@@ -2,10 +2,38 @@ import type {
   CreateLearningSessionPayload,
   LearningSessionResponse,
   LearningSessionsListResponse,
+  MaterialLearningProgressResponse,
   MaterialStructureResponse,
+  MaterialStructuringStatusResponse,
+  StartStructuringPayload,
+  StartStructuringResponse,
   SubmitExplanationResponse,
 } from '../types/learning';
-import { apiRequest } from './api';
+import { API_BASE_URL, apiRequest } from './api';
+
+export function startMaterialStructuring(
+  materialId: string,
+  payload: StartStructuringPayload = {},
+): Promise<StartStructuringResponse> {
+  return apiRequest<StartStructuringResponse>(
+    `/materials/${encodeURIComponent(materialId)}/structure`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        ...payload,
+        profile: 'economy',
+      }),
+    },
+  );
+}
+
+export function getMaterialStructuringStatus(
+  materialId: string,
+): Promise<MaterialStructuringStatusResponse> {
+  return apiRequest<MaterialStructuringStatusResponse>(
+    `/materials/${encodeURIComponent(materialId)}/structure/status`,
+  );
+}
 
 export function getMaterialStructure(
   materialId: string,
@@ -17,6 +45,13 @@ export function getMaterialStructure(
   return apiRequest<MaterialStructureResponse>(
     `/materials/${encodeURIComponent(materialId)}/structure${query}`,
   );
+}
+
+export function getVisualAssetImageUrl(
+  materialId: string,
+  visualAssetId: string,
+): string {
+  return `${API_BASE_URL}/materials/${encodeURIComponent(materialId)}/visuals/${encodeURIComponent(visualAssetId)}/image`;
 }
 
 export function createLearningSession(
@@ -37,6 +72,14 @@ export function listMaterialLearningSessions(
 ): Promise<LearningSessionsListResponse> {
   return apiRequest<LearningSessionsListResponse>(
     `/materials/${encodeURIComponent(materialId)}/learning-sessions`,
+  );
+}
+
+export function getMaterialLearningProgress(
+  materialId: string,
+): Promise<MaterialLearningProgressResponse> {
+  return apiRequest<MaterialLearningProgressResponse>(
+    `/materials/${encodeURIComponent(materialId)}/learning-progress`,
   );
 }
 

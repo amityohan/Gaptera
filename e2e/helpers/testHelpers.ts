@@ -148,6 +148,8 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
 
       const learningSessionsCollection =
         mongoose.connection.collection('learning_sessions');
+      const conceptProgressCollection =
+        mongoose.connection.collection('concept_progress');
       const visualInterpretationsCollection =
         mongoose.connection.collection('visual_interpretations');
       const budgetLedgersCollection =
@@ -155,6 +157,7 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
 
       await Promise.all([
         learningSessionsCollection.deleteMany({ userId: { $in: userIds } }),
+        conceptProgressCollection.deleteMany({ userId: { $in: userIds } }),
         budgetLedgersCollection.deleteMany({ userId: { $in: userIds } }),
         visualInterpretationsCollection.deleteMany({
           userId: { $in: userIds },

@@ -12,6 +12,11 @@ import { Topic, type ITopic } from '../../models/topic.model.js';
 import { VisualInterpretation } from '../../models/visualInterpretation.model.js';
 import { AppError } from '../../utils/appError.js';
 import { logger } from '../../utils/logger.js';
+import {
+  getMaterialLearningProgress as fetchMaterialLearningProgress,
+  recordCompletedSessionProgress,
+  type MaterialLearningProgressResponse,
+} from './conceptProgress.service.js';
 import { GeminiLearningEvaluator } from './geminiLearningEvaluator.js';
 import {
   LearningEvaluationError,
@@ -543,6 +548,14 @@ export class LearningSessionService {
         throw new AppError(500, 'Failed to persist completed learning evaluation');
       }
 
+      // Idempotently update persistent concept-level progress from completed evaluation
+      await recordCompletedSessionProgress(completed).catch((progressError) => {
+        logger.error(
+          `Failed to update concept progress for session ${completed._id}`,
+          progressError,
+        );
+      });
+
       return {
         session: toPublicLearningSession(completed),
         evaluationStatus: 'completed',
@@ -580,6 +593,13 @@ export class LearningSessionService {
       }
       throw new LearningEvaluationError('EVALUATION_FAILED', 500, safeMessage);
     }
+  }
+
+  async getMaterialLearningProgress(
+    userId: string,
+    materialId: string,
+  ): Promise<MaterialLearningProgressResponse> {
+    return fetchMaterialLearningProgress(userId, materialId);
   }
 }
 

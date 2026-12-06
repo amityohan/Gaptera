@@ -94,3 +94,41 @@ export function resolveStructuringProfile(
     'Unsupported processing profile. Supported profiles: economy, balanced',
   );
 }
+
+/**
+ * Resolves a user-initiated structuring profile request for the current MVP.
+ * Defaults to `economy` and blocks `balanced` and `visual_rich` with HTTP 403
+ * while preserving the internal `balanced` profile configuration for future use.
+ */
+export function resolveUserStructuringProfile(
+  rawProfile?: unknown,
+  overrides: ProfileBudgetOverrides = {},
+): StructuringProfileConfig {
+  const registry = buildProfileRegistry(overrides);
+
+  if (rawProfile === undefined || rawProfile === null) {
+    return registry.economy;
+  }
+
+  if (typeof rawProfile !== 'string') {
+    throw new AppError(400, 'Processing profile must be a string');
+  }
+
+  const normalized = rawProfile.trim().toLowerCase();
+  if (!normalized || normalized === 'economy') {
+    return registry.economy;
+  }
+
+  if (normalized === 'balanced' || normalized === 'visual_rich') {
+    throw new ContentStructuringError(
+      'PROFILE_NOT_AVAILABLE',
+      403,
+      `The "${normalized}" processing profile is not available for user-initiated structuring`,
+    );
+  }
+
+  throw new AppError(
+    400,
+    'Unsupported processing profile. Supported profile: economy',
+  );
+}

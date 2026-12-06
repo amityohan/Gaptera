@@ -3,7 +3,10 @@ import {
   calculateTokenCostUsd,
   resolveModelPricing,
 } from '../src/config/aiPricing.js';
-import { resolveStructuringProfile } from '../src/config/structuringProfiles.js';
+import {
+  resolveStructuringProfile,
+  resolveUserStructuringProfile,
+} from '../src/config/structuringProfiles.js';
 import {
   DEFAULT_SCHEMA_OVERHEAD_ALLOWANCE_TOKENS,
   MaterialBudgetGuard,
@@ -51,10 +54,14 @@ describe('AI pricing, profiles, model routing, and budget guard', () => {
     );
   });
 
-  it('validates processing profiles and blocks visual_rich (403) and unknown profiles (400)', () => {
-    const defaultProfile = resolveStructuringProfile(undefined);
-    expect(defaultProfile.name).toBe('balanced');
-    expect(defaultProfile.maxCostUsd).toBe(0.25);
+  it('validates processing profiles, defaults to economy, preserves balanced internally, and blocks balanced/visual_rich for user requests', () => {
+    const defaultUserProfile = resolveUserStructuringProfile(undefined);
+    expect(defaultUserProfile.name).toBe('economy');
+    expect(defaultUserProfile.maxCostUsd).toBe(0.06);
+
+    const internalBalanced = resolveStructuringProfile('balanced');
+    expect(internalBalanced.name).toBe('balanced');
+    expect(internalBalanced.maxCostUsd).toBe(0.25);
 
     const economy = resolveStructuringProfile('ECONOMY', {
       economyMaxCostUsd: 0.06,
@@ -76,6 +83,25 @@ describe('AI pricing, profiles, model routing, and budget guard', () => {
       expect.objectContaining({ statusCode: 400 }),
     );
     expect(() => resolveStructuringProfile(42)).toThrowError(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+
+    // User-initiated structuring requests default to economy and block balanced + visual_rich
+    expect(resolveUserStructuringProfile(undefined).name).toBe('economy');
+    expect(resolveUserStructuringProfile('ECONOMY').name).toBe('economy');
+    expect(() => resolveUserStructuringProfile('balanced')).toThrowError(
+      expect.objectContaining({
+        code: 'PROFILE_NOT_AVAILABLE',
+        statusCode: 403,
+      }),
+    );
+    expect(() => resolveUserStructuringProfile('visual_rich')).toThrowError(
+      expect.objectContaining({
+        code: 'PROFILE_NOT_AVAILABLE',
+        statusCode: 403,
+      }),
+    );
+    expect(() => resolveUserStructuringProfile('ultra_fast')).toThrowError(
       expect.objectContaining({ statusCode: 400 }),
     );
   });

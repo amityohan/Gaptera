@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EvaluationResultsView } from '../components/learning/EvaluationResultsView';
+import { VoiceExplanationControls } from '../components/learning/VoiceExplanationControls';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -197,6 +198,21 @@ export function LearningSessionPage() {
     if (session?.status === 'in_progress' && user?.id) {
       saveLearningDraft(user.id, session.id, value);
     }
+  };
+
+  const handleAppendTranscript = (finalText: string) => {
+    setExplanation((prev) => {
+      const separator = prev.trim().length > 0 ? ' ' : '';
+      const next = `${prev.trimEnd()}${separator}${finalText}`.slice(
+        0,
+        MAX_EXPLANATION_LENGTH,
+      );
+      if (session?.status === 'in_progress' && user?.id) {
+        saveLearningDraft(user.id, session.id, next);
+      }
+      return next;
+    });
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -630,8 +646,13 @@ export function LearningSessionPage() {
                 </ul>
               </Card>
 
-              {/* Focused Explanation Editor */}
-              <Card className="p-5 sm:p-6">
+              {/* Focused Explanation Editor (Typed + Optional Browser Voice) */}
+              <Card className="space-y-4 p-5 sm:p-6">
+                <VoiceExplanationControls
+                  disabled={isSubmitting}
+                  onAppendFinalTranscript={handleAppendTranscript}
+                />
+
                 <form onSubmit={(e) => void handleSubmit(e)} noValidate>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <label

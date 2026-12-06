@@ -7,6 +7,8 @@ export const API_BASE_URL =
 export interface ApiErrorDetails {
   code?: string;
   material?: PublicMaterial;
+  requiresConfirmation?: boolean;
+  editedCount?: number;
 }
 
 export class ApiError extends Error {
@@ -15,6 +17,8 @@ export class ApiError extends Error {
   readonly isNetworkError: boolean;
   readonly code?: string;
   readonly material?: PublicMaterial;
+  readonly requiresConfirmation?: boolean;
+  readonly editedCount?: number;
 
   constructor(
     message: string,
@@ -30,6 +34,8 @@ export class ApiError extends Error {
     this.isNetworkError = isNetworkError;
     this.code = details?.code;
     this.material = details?.material;
+    this.requiresConfirmation = details?.requiresConfirmation;
+    this.editedCount = details?.editedCount;
   }
 }
 
@@ -107,9 +113,21 @@ export async function createApiErrorFromResponse(
     ? errorBody.material
     : undefined;
 
+  const rawBodyRecord = isRecord(parsed) ? parsed : {};
+  const requiresConfirmation =
+    typeof rawBodyRecord.requiresConfirmation === 'boolean'
+      ? rawBodyRecord.requiresConfirmation
+      : undefined;
+  const editedCount =
+    typeof rawBodyRecord.editedCount === 'number'
+      ? rawBodyRecord.editedCount
+      : undefined;
+
   return new ApiError(message, response.status, fieldErrors, false, {
     ...(code !== undefined ? { code } : {}),
     ...(material !== undefined ? { material } : {}),
+    ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
+    ...(editedCount !== undefined ? { editedCount } : {}),
   });
 }
 

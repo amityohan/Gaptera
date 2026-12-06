@@ -136,6 +136,12 @@ export function createMaterialRoutes(
     requireDatabase,
     learningController.listMaterialLearningSessionsHandler,
   );
+  materialRoutes.get(
+    '/:id/learning-progress',
+    requireAuth,
+    requireDatabase,
+    learningController.getMaterialLearningProgressHandler,
+  );
   materialRoutes.delete(
     '/:id',
     verifyOrigin,

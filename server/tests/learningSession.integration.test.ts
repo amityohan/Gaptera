@@ -12,6 +12,7 @@ import {
 import { env } from '../src/config/env.js';
 import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
+import { ConceptProgress } from '../src/models/conceptProgress.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { GenerationBudgetLedger } from '../src/models/generationBudgetLedger.model.js';
 import { LearningSession } from '../src/models/learningSession.model.js';
@@ -25,6 +26,7 @@ import { User } from '../src/models/user.model.js';
 import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
 import { GeminiClient } from '../src/services/ai/geminiClient.js';
 import { ModelRouter } from '../src/services/ai/modelRouter.js';
+import { recordCompletedSessionProgress } from '../src/services/learning/conceptProgress.service.js';
 import { GeminiLearningEvaluator } from '../src/services/learning/geminiLearningEvaluator.js';
 import { LearningSessionService } from '../src/services/learning/learningSession.service.js';
 import { materialStorage } from '../src/services/storage/localFileStorage.service.js';
@@ -105,6 +107,7 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
       ConceptRelationship.syncIndexes(),
       VisualInterpretation.syncIndexes(),
       LearningSession.syncIndexes(),
+      ConceptProgress.syncIndexes(),
       AiUsageRecord.syncIndexes(),
     ]);
   });
@@ -131,6 +134,7 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
         }
         await Promise.all([
           LearningSession.deleteMany({ userId: { $in: userIds } }),
+          ConceptProgress.deleteMany({ userId: { $in: userIds } }),
           AiUsageRecord.deleteMany({ userId: { $in: userIds } }),
           GenerationBudgetLedger.deleteMany({ userId: { $in: userIds } }),
           MaterialStructuringJob.deleteMany({ userId: { $in: userIds } }),
@@ -347,6 +351,37 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
     });
     expect(usageCount).toBe(1);
 
+    // Phase 7: Persistent concept progress, idempotency, unassessed vs missing, & ownership isolation
+    const progressRes1 = await request(app)
+      .get(`/api/materials/${materialId}/learning-progress`)
+      .set('Cookie', owner.cookie);
+    expect(progressRes1.status).toBe(200);
+    expect(progressRes1.body.activeGenerationVersion).toBe(1);
+    expect(progressRes1.body.summary.totalConcepts).toBeGreaterThan(
+      progressRes1.body.summary.assessedCount,
+    );
+    expect(progressRes1.body.summary.notAssessedCount).toBe(
+      progressRes1.body.summary.totalConcepts -
+        progressRes1.body.summary.assessedCount,
+    );
+    expect(progressRes1.body.unassessedConcepts.length).toBe(
+      progressRes1.body.summary.notAssessedCount,
+    );
+
+    // Duplicate progress application for the exact same completed session is strictly idempotent
+    const completedSessionDoc = await LearningSession.findById(sessionId);
+    await recordCompletedSessionProgress(completedSessionDoc!);
+    const progressResDup = await request(app)
+      .get(`/api/materials/${materialId}/learning-progress`)
+      .set('Cookie', owner.cookie);
+    expect(progressResDup.body.conceptProgress[0].attemptCount).toBe(1);
+
+    // Intruder cannot read owner's learning progress -> 404
+    const intruderProgress = await request(app)
+      .get(`/api/materials/${materialId}/learning-progress`)
+      .set('Cookie', intruder.cookie);
+    expect(intruderProgress.status).toBe(404);
+
     // 3. Failed evaluation handling on a concept-scoped session
     shouldFailEvaluation = true;
     const failSessionCreate = await request(app)
@@ -448,5 +483,17 @@ describe('Phase 6A Learning Sessions real-MongoDB integration', () => {
     expect(serializedPublic).not.toContain('evaluationContextSnapshot');
     expect(serializedPublic).not.toContain(matDoc!.storageKey);
     expect(serializedPublic).not.toContain('fake-key-phase6a-int');
+
+    // Generation isolation: v2 learning-progress must not merge v1 concept progress
+    const v2Progress = await request(app)
+      .get(`/api/materials/${materialId}/learning-progress`)
+      .set('Cookie', owner.cookie);
+    expect(v2Progress.status).toBe(200);
+    expect(v2Progress.body.activeGenerationVersion).toBe(2);
+    expect(v2Progress.body.summary.assessedCount).toBe(0);
+    expect(v2Progress.body.summary.notAssessedCount).toBe(
+      v2Progress.body.summary.totalConcepts,
+    );
+    expect(v2Progress.body.summary.hasHistoricalSessions).toBe(true);
   }, 30_000);
 });

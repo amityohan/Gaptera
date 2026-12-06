@@ -1,4 +1,20 @@
-import type { MaterialStructuringStatus } from './material';
+import type { MaterialStructuringStatus, PublicMaterial } from './material';
+
+export type StructuringProfileName = 'economy' | 'balanced';
+
+export type StructuringJobStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+export type StructuringJobStage =
+  | 'queued'
+  | 'chunking'
+  | 'text_analysis'
+  | 'visual_selection'
+  | 'visual_analysis'
+  | 'reconciling'
+  | 'validating'
+  | 'persisting'
+  | 'completed'
+  | 'failed';
 
 export type LearningSessionScopeType = 'topic' | 'concept';
 
@@ -12,11 +28,27 @@ export type ConceptGapStatus = 'covered' | 'partial' | 'incorrect' | 'missing';
 
 export type EvaluationConfidence = 'high' | 'medium' | 'low';
 
+export type ProgressTrend = 'improved' | 'regressed' | 'steady' | 'new';
+
 export interface PublicSourcePageRef {
   pageNumber: number;
   materialPageId: string;
   excerpt: string;
   confidence: 'high' | 'medium' | 'low';
+}
+
+export interface PublicConceptKeyTerm {
+  term: string;
+  definition: string;
+}
+
+export interface PublicConceptVisualContext {
+  materialVisualAssetId: string;
+  occurrenceId: string;
+  title: string;
+  visualType: string;
+  takeaway: string;
+  pageNumbers: number[];
 }
 
 export interface PublicStructuredConcept {
@@ -27,8 +59,13 @@ export interface PublicStructuredConcept {
   generationVersion: number;
   slug: string;
   title: string;
+  explanation?: string;
+  keyPoints?: string[];
+  keyTerms?: PublicConceptKeyTerm[];
   order: number;
   sourcePages: PublicSourcePageRef[];
+  attributionStatus?: 'grounded' | 'uncertain' | 'unattributed';
+  visualContext?: PublicConceptVisualContext[];
 }
 
 export interface PublicSubtopicWithConcepts {
@@ -38,6 +75,7 @@ export interface PublicSubtopicWithConcepts {
   generationVersion: number;
   slug: string;
   title: string;
+  summary?: string;
   order: number;
   concepts: PublicStructuredConcept[];
 }
@@ -50,8 +88,45 @@ export interface PublicTopicHierarchy {
   title: string;
   summary: string;
   order: number;
+  sourcePages?: PublicSourcePageRef[];
   subtopics: PublicSubtopicWithConcepts[];
   directConcepts: PublicStructuredConcept[];
+}
+
+export interface PublicConceptRelationship {
+  id: string;
+  materialId: string;
+  generationVersion: number;
+  sourceConceptId: string;
+  targetConceptId: string;
+  type: 'prerequisite' | 'related' | 'part_of';
+  rationale: string;
+  strength: number;
+  sourcePages: PublicSourcePageRef[];
+}
+
+export interface PublicVisualInterpretation {
+  id: string;
+  materialId: string;
+  generationVersion: number;
+  materialVisualAssetId: string;
+  occurrenceIds: string[];
+  primaryOccurrenceId: string;
+  analysisStatus: 'analyzed' | 'budget_skipped';
+  classification: 'essential' | 'supporting' | 'decorative' | 'uncertain';
+  resolutionTier: 'low' | 'medium' | 'high' | null;
+  title: string;
+  visualType: string;
+  visibleDescription: string;
+  inferredMeaning: string;
+  undeterminedAspects: string[];
+  labelsAndComponents: string[];
+  componentRelationships: Array<{ from: string; to: string; relation: string }>;
+  educationalTakeaway: string;
+  confidence: 'high' | 'medium' | 'low';
+  relatedTopicIds: string[];
+  relatedConceptIds: string[];
+  sourcePages: PublicSourcePageRef[];
 }
 
 export interface MaterialStructureResponse {
@@ -59,6 +134,70 @@ export interface MaterialStructureResponse {
   structuringStatus: MaterialStructuringStatus;
   version: number;
   topics: PublicTopicHierarchy[];
+  relationships?: PublicConceptRelationship[];
+  visuals?: PublicVisualInterpretation[];
+}
+
+export interface PublicMaterialStructuringJob {
+  jobId: string;
+  materialId: string;
+  generationVersion: number;
+  profile: StructuringProfileName;
+  regenerate: boolean;
+  status: StructuringJobStatus;
+  stage: StructuringJobStage;
+  attemptCount: number;
+  maxAttempts: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  totalPages: number;
+  totalChunks: number;
+  completedChunks: number;
+  cacheHits: number;
+  cacheMisses: number;
+  incompleteCoverage: boolean;
+  coveredPageNumbers: number[];
+  uncoveredPageNumbers: number[];
+  coverageReason: string | null;
+  visualReferenceCount: number;
+  visualCandidatesTotal: number;
+  visualsAnalyzed: number;
+  visualsSkippedBudget: number;
+  visualCoverageIncomplete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MaterialStructuringStatusResponse {
+  materialId: string;
+  structuringStatus: MaterialStructuringStatus;
+  activeStructuringVersion: number;
+  structuringErrorCode: string | null;
+  structuredAt: string | null;
+  topicCount: number | null;
+  subtopicCount: number | null;
+  conceptCount: number | null;
+  relationshipCount: number | null;
+  hasUserEdits: boolean;
+  activeJob: PublicMaterialStructuringJob | null;
+  latestJob: PublicMaterialStructuringJob | null;
+}
+
+export interface StartStructuringPayload {
+  profile?: 'economy';
+  regenerate?: boolean;
+  confirmOverwriteUserEdits?: boolean;
+}
+
+export interface StartStructuringResponse {
+  accepted?: boolean;
+  skipped: boolean;
+  jobId?: string;
+  generationVersion?: number;
+  material: PublicMaterial;
+  job?: PublicMaterialStructuringJob;
 }
 
 export interface PublicLearningConceptTarget {
@@ -133,4 +272,83 @@ export interface LearningSessionsListResponse {
 export interface SubmitExplanationResponse {
   session: PublicLearningSession;
   evaluationStatus: 'completed' | 'pending';
+}
+
+export interface PublicConceptProgress {
+  id: string;
+  materialId: string;
+  generationVersion: number;
+  conceptId: string;
+  conceptSlug: string;
+  conceptTitle: string;
+  topicId: string;
+  topicTitle: string;
+  latestStatus: ConceptGapStatus;
+  previousStatus: ConceptGapStatus | null;
+  trend: ProgressTrend;
+  latestConfidence: EvaluationConfidence;
+  attemptCount: number;
+  coveredCount: number;
+  partialCount: number;
+  incorrectCount: number;
+  missingCount: number;
+  lastAssessedAt: string;
+  latestSessionId: string;
+  sourcePages: number[];
+}
+
+export interface PublicUnassessedConcept {
+  conceptId: string;
+  conceptSlug: string;
+  conceptTitle: string;
+  topicId: string;
+  topicTitle: string;
+  sourcePages: number[];
+}
+
+export interface PublicWeakConceptRecommendation {
+  conceptId: string;
+  conceptTitle: string;
+  topicId: string;
+  topicTitle: string;
+  latestStatus: Exclude<ConceptGapStatus, 'covered'>;
+  attemptCount: number;
+  lastAssessedAt: string;
+  latestSessionId: string;
+  sourcePages: number[];
+  priorityReason: string;
+}
+
+export interface PublicRecentSessionScore {
+  sessionId: string;
+  title: string;
+  scopeType: 'topic' | 'concept';
+  generationVersion: number;
+  overallScore: number;
+  evaluatedAt: string;
+}
+
+export interface MaterialLearningProgressResponse {
+  materialId: string;
+  activeGenerationVersion: number;
+  summary: {
+    totalConcepts: number;
+    assessedCount: number;
+    notAssessedCount: number;
+    coveredCount: number;
+    partialCount: number;
+    incorrectCount: number;
+    missingCount: number;
+    assessmentCoveragePercent: number;
+    coveredPercent: number;
+    improvedCount: number;
+    needsAttentionCount: number;
+    totalCompletedSessions: number;
+    currentGenerationCompletedSessions: number;
+    hasHistoricalSessions: boolean;
+  };
+  conceptProgress: PublicConceptProgress[];
+  unassessedConcepts: PublicUnassessedConcept[];
+  weakConcepts: PublicWeakConceptRecommendation[];
+  recentSessions: PublicRecentSessionScore[];
 }

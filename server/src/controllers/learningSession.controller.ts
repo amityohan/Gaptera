@@ -73,6 +73,20 @@ export function createLearningSessionController(
       res.status(200).json({ sessions });
     },
 
+    async getMaterialLearningProgressHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? req.params.materialId ?? '');
+
+      const progress = await service.getMaterialLearningProgress(
+        userId,
+        materialId,
+      );
+      res.status(200).json(progress);
+    },
+
     async getLearningSessionHandler(
       req: Request,
       res: Response,

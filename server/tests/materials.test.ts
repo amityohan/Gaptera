@@ -7,6 +7,7 @@ import * as databaseConfig from '../src/config/database.js';
 import { env } from '../src/config/env.js';
 import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
+import { ConceptProgress } from '../src/models/conceptProgress.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { GenerationBudgetLedger } from '../src/models/generationBudgetLedger.model.js';
 import { LearningSession } from '../src/models/learningSession.model.js';
@@ -103,6 +104,9 @@ function mockChildCollectionDeletes() {
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteLearningSessionsSpy: vi
       .spyOn(LearningSession, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteConceptProgressSpy: vi
+      .spyOn(ConceptProgress, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteStructuringJobsSpy: vi
       .spyOn(MaterialStructuringJob, 'deleteMany')
@@ -635,6 +639,10 @@ describe('Material API (/api/materials)', () => {
         callOrder.push('learning-sessions');
         return { acknowledged: true, deletedCount: 1 };
       }) as never);
+      vi.spyOn(ConceptProgress, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('concept-progress');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
       vi.spyOn(MaterialStructuringJob, 'deleteMany').mockImplementation((async () => {
         callOrder.push('structuring-jobs');
         return { acknowledged: true, deletedCount: 1 };
@@ -704,6 +712,7 @@ describe('Material API (/api/materials)', () => {
         'usage',
         'budget-ledgers',
         'learning-sessions',
+        'concept-progress',
         'structuring-jobs',
         'visual-interpretations',
         'visual-occurrences',
