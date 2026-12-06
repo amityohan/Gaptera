@@ -9,6 +9,7 @@ import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { GenerationBudgetLedger } from '../src/models/generationBudgetLedger.model.js';
+import { LearningSession } from '../src/models/learningSession.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
 import { MaterialStructuringJob } from '../src/models/materialStructuringJob.model.js';
@@ -99,6 +100,9 @@ function mockChildCollectionDeletes() {
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteBudgetLedgersSpy: vi
       .spyOn(GenerationBudgetLedger, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteLearningSessionsSpy: vi
+      .spyOn(LearningSession, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteStructuringJobsSpy: vi
       .spyOn(MaterialStructuringJob, 'deleteMany')
@@ -627,6 +631,10 @@ describe('Material API (/api/materials)', () => {
         callOrder.push('budget-ledgers');
         return { acknowledged: true, deletedCount: 1 };
       }) as never);
+      vi.spyOn(LearningSession, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('learning-sessions');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
       vi.spyOn(MaterialStructuringJob, 'deleteMany').mockImplementation((async () => {
         callOrder.push('structuring-jobs');
         return { acknowledged: true, deletedCount: 1 };
@@ -695,6 +703,7 @@ describe('Material API (/api/materials)', () => {
         'visual-storage',
         'usage',
         'budget-ledgers',
+        'learning-sessions',
         'structuring-jobs',
         'visual-interpretations',
         'visual-occurrences',

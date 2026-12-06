@@ -15,11 +15,13 @@
     "test:structuring": "vitest run tests/contentStructuring.validator.test.ts tests/contentStructuring.service.test.ts tests/textChunker.test.ts tests/stageCache.test.ts tests/structuringWorker.test.ts tests/visualMultimodal.test.ts",
     "test:structuring:pipeline": "vitest run tests/textChunker.test.ts tests/stageCache.test.ts tests/structuringWorker.test.ts tests/visualMultimodal.test.ts",
     "test:visuals": "vitest run tests/visualAssetStorage.test.ts tests/pdfVisualExtraction.test.ts",
+    "test:learning": "vitest run tests/learningSession.test.ts",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:integration:structuring": "vitest run --config vitest.integration.config.ts tests/materials.structuring.integration.test.ts",
-    "test:integration:visuals": "vitest run --config vitest.integration.config.ts tests/materials.visuals.integration.test.ts"
+    "test:integration:visuals": "vitest run --config vitest.integration.config.ts tests/materials.visuals.integration.test.ts",
+    "test:integration:learning": "vitest run --config vitest.integration.config.ts tests/learningSession.integration.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

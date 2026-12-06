@@ -202,6 +202,27 @@ Controlled error codes: `PROVIDER_NOT_CONFIGURED` (`503`), `PROVIDER_AUTH_FAILED
   - `STRUCTURING_MAX_VISUALS_ECONOMY` (default `4`)
   - `STRUCTURING_MAX_VISUALS_BALANCED` (default `12`)
 
+## Feynman Learning Engine & Knowledge-Gap Evaluation (Phase 6A)
+
+- **Workflow**: Students select a structured material and either a topic or a single concept, start a `LearningSession` (`in_progress`) tied to the material's `activeStructuringVersion`, receive a Feynman instruction to explain the material in their own words without looking at the source, submit one typed explanation (10–15,000 chars), and receive a structured AI evaluation (`evaluating` -> `completed` or `failed`). Duplicate submissions are prevented atomically (`409 Conflict`).
+- **Historical generation consistency**: Each session stores its `generationVersion`, `topicTitle`, `conceptTargets`, and a compact session-scoped `evaluationContextSnapshot` (restricted strictly to the selected topic/concepts, their connecting relationships, and linked analyzed visuals). Students can complete an in-progress session against its original generation context even if the material is restructured and older generation records are purged, and completed sessions remain readable without re-evaluating against newer concepts.
+- **Evaluation dimensions & grounded scoring** (`evaluationScoring.ts`, `geminiLearningEvaluator.ts`):
+  - **Correctness (35% weight)**: Factual accuracy strictly over *addressed* concepts (`status !== 'missing'`), bounded within ±15 points of the addressed-concept anchor (`covered=1.0`, `partial=0.65`, `incorrect=0.0`). Missing concepts do not automatically penalize correctness.
+  - **Completeness (30% weight)**: Derived directly from concept coverage (`covered=1.0`, `partial=0.5`, `incorrect=0.25`, `missing=0.0`).
+  - **Clarity (20% weight)**: Communication clarity (capped at `25` when zero concepts are addressed).
+  - **Conceptual Connections (15% weight)**: Understanding of how concepts relate (capped when fewer than half of multi-concept targets are addressed, `0` when all missing).
+  - **Overall Score**: Deterministic weighted average (`0.35 * correctness + 0.30 * completeness + 0.20 * clarity + 0.15 * conceptualConnections`).
+- **Knowledge-gap classification**: Every target concept receives one of `covered`, `partial`, `incorrect`, or `missing` with `confidence`, `reasoning`, `whatStudentGotRight`, `whatIsMissingOrIncorrect`, and `sourcePages`. Unverifiable student claims are surfaced in `uncertainClaims`.
+- **Context scoping & cost controls**: Sends only the selected topic/concepts, relevant relationships, and relevant analyzed visual interpretations (never the whole PDF), reusing `GeminiClient`, `ModelRouter` (`learning_evaluation`), per-evaluation `MaterialBudgetGuard` caps (`24,000` input tokens, `2,048` output tokens, `\$0.05` ceiling), and `AiUsageRecord` persistence (`stage: 'learning_evaluation'`).
+- **API endpoints** (all require authentication and owner checks; POST routes verify origin):
+  - `POST /api/materials/:materialId/learning-sessions` — Start a session (`{ topicId }` or `{ conceptId }`).
+  - `GET /api/materials/:materialId/learning-sessions` — List the user's sessions for a material.
+  - `GET /api/learning-sessions/:sessionId` — Retrieve a session and its evaluation.
+  - `POST /api/learning-sessions/:sessionId/submit` — Submit `{ explanation }` and run evaluation (`{ session, evaluationStatus: 'completed' }`).
+- **Phase 6A test commands**:
+  - `npm run test:server:learning` — Unit tests for grounded scoring, evaluation schema validation, Gemini evaluator usage recording, and route/auth/duplicate guards.
+  - `npm run test:integration:learning` — Real-MongoDB (`gaptera_test`) integration test for end-to-end session creation, submission, ownership isolation, failed evaluation handling, and historical generation consistency.
+
 ## Local PDF Visual Extraction & Storage (Phase 5C.2)
 
 - **Pipeline**: Uses `unpdf`, `@napi-rs/canvas`, and `sharp` strictly on the backend to extract embedded raster images, detect CTM-aware vector diagram clusters for cropping, and retain full-page fallback renders on low-text or dense unsegmentable pages. Original PDFs stay untouched.

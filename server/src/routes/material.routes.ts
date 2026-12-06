@@ -8,6 +8,7 @@ import {
   processMaterialHandler,
   uploadMaterialHandler,
 } from '../controllers/material.controller.js';
+import { createLearningSessionController } from '../controllers/learningSession.controller.js';
 import { createStructuringController } from '../controllers/structuring.controller.js';
 import {
   getMaterialVisualImageHandler,
@@ -18,16 +19,23 @@ import { requireDatabase } from '../middleware/database.middleware.js';
 import { verifyOrigin } from '../middleware/origin.middleware.js';
 import { uploadPdfMiddleware } from '../middleware/upload.middleware.js';
 import {
+  learningSessionService,
+  type LearningSessionService,
+} from '../services/learning/learningSession.service.js';
+import {
   contentStructuringService,
   type ContentStructuringService,
 } from '../services/structuring/contentStructuring.service.js';
 
 export function createMaterialRoutes(
   structuringService: ContentStructuringService = contentStructuringService,
+  learningService: LearningSessionService = learningSessionService,
 ): Router {
   const materialRoutes = Router();
   const structuringController =
     createStructuringController(structuringService);
+  const learningController =
+    createLearningSessionController(learningService);
 
   materialRoutes.post(
     '/',
@@ -114,6 +122,19 @@ export function createMaterialRoutes(
     requireAuth,
     requireDatabase,
     structuringController.updateMaterialConceptHandler,
+  );
+  materialRoutes.post(
+    '/:id/learning-sessions',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    learningController.createLearningSessionHandler,
+  );
+  materialRoutes.get(
+    '/:id/learning-sessions',
+    requireAuth,
+    requireDatabase,
+    learningController.listMaterialLearningSessionsHandler,
   );
   materialRoutes.delete(
     '/:id',

@@ -5,7 +5,10 @@ import type {
 } from '../../config/structuringProfiles.js';
 import { ContentStructuringError } from '../structuring/structuring.types.js';
 
-export type StructuringStageName = 'text_structuring' | 'visual_analysis';
+export type StructuringStageName =
+  | 'text_structuring'
+  | 'visual_analysis'
+  | 'learning_evaluation';
 
 export interface ModelRoutingConfig {
   fastModelId: string;
@@ -58,7 +61,7 @@ export class ModelRouter {
     }
 
     const maxOutputTokens =
-      stage === 'visual_analysis'
+      stage === 'visual_analysis' || stage === 'learning_evaluation'
         ? Math.min(profile.maxOutputTokensPerCall, 2048)
         : profile.maxOutputTokensPerCall;
 
