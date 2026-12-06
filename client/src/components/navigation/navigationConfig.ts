@@ -77,6 +77,15 @@ export function getRouteMeta(pathname: string): RouteMeta {
     };
   }
 
+  if (pathname.startsWith('/memory-palace/')) {
+    return {
+      title: 'Memory Palace Room',
+      subtitle: 'Explore concept landmarks and practice spatial active recall',
+      breadcrumb: 'Memory Palace / Room',
+      accent: 'mint',
+    };
+  }
+
   return {
     title: match.label,
     subtitle: match.description,

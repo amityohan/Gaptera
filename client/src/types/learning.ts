@@ -352,3 +352,117 @@ export interface MaterialLearningProgressResponse {
   weakConcepts: PublicWeakConceptRecommendation[];
   recentSessions: PublicRecentSessionScore[];
 }
+
+export type PalaceEnvironmentId = 'living_room' | 'bedroom' | 'library';
+
+export type LivingRoomObjectId =
+  | 'sofa'
+  | 'coffee_table'
+  | 'bookshelf'
+  | 'console_table'
+  | 'study_desk'
+  | 'study_chair'
+  | 'floor_lamp'
+  | 'window'
+  | 'computer'
+  | 'desk_lamp'
+  | 'globe'
+  | 'radio'
+  | 'picture_frame'
+  | 'clock'
+  | 'vase'
+  | 'books'
+  | 'notebook'
+  | 'storage_box'
+  | 'sculpture'
+  | 'plant';
+
+export type BedroomObjectId =
+  | 'bed'
+  | 'bedside_table'
+  | 'alarm_clock'
+  | 'bedside_lamp'
+  | 'wardrobe'
+  | 'mirror'
+  | 'bedroom_desk'
+  | 'bedroom_chair'
+  | 'bedroom_laptop'
+  | 'laundry_basket'
+  | 'bedroom_window'
+  | 'wall_posters'
+  | 'bedroom_plant'
+  | 'bedroom_books';
+
+export type LibraryObjectId =
+  | 'library_bookshelf_left'
+  | 'library_bookshelf_back'
+  | 'reading_armchair'
+  | 'writing_desk'
+  | 'library_chair'
+  | 'library_globe'
+  | 'stacked_books'
+  | 'library_desk_lamp'
+  | 'filing_cabinet'
+  | 'bookshelf_ladder'
+  | 'blackboard'
+  | 'vintage_clock'
+  | 'library_window'
+  | 'library_plant';
+
+export type PalaceObjectId =
+  | LivingRoomObjectId
+  | BedroomObjectId
+  | LibraryObjectId;
+
+export interface PublicPalaceAssignment {
+  id: string;
+  materialId: string;
+  generationVersion: number;
+  topicId: string;
+  roomSectionId: string;
+  objectId: PalaceObjectId;
+  conceptId: string;
+  personalMemoryAssociation: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicPalaceRoomPreference {
+  id: string;
+  materialId: string;
+  generationVersion: number;
+  topicId: string;
+  environmentId: PalaceEnvironmentId;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MaterialPalaceAssignmentsResponse {
+  materialId: string;
+  activeGenerationVersion: number;
+  assignments: PublicPalaceAssignment[];
+  roomPreferences: PublicPalaceRoomPreference[];
+}
+
+export interface SetPalaceRoomEnvironmentPayload {
+  environmentId: PalaceEnvironmentId;
+  confirmClearAssignments?: boolean;
+}
+
+export interface SetPalaceRoomEnvironmentResponse {
+  preference: PublicPalaceRoomPreference;
+  clearedAssignmentsCount: number;
+}
+
+export interface UpsertPalaceAssignmentPayload {
+  topicId: string;
+  roomSectionId: string;
+  objectId: PalaceObjectId;
+  conceptId: string;
+  personalMemoryAssociation?: string;
+  confirmReassign?: boolean;
+}
+
+export interface PalaceAssignmentResponse {
+  assignment: PublicPalaceAssignment;
+}

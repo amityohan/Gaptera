@@ -16,6 +16,8 @@ import { MaterialPage } from '../src/models/materialPage.model.js';
 import { MaterialStructuringJob } from '../src/models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
+import { PalaceAssignment } from '../src/models/palaceAssignment.model.js';
+import { PalaceRoomPreference } from '../src/models/palaceRoomPreference.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
 import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
@@ -107,6 +109,12 @@ function mockChildCollectionDeletes() {
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteConceptProgressSpy: vi
       .spyOn(ConceptProgress, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deletePalaceAssignmentsSpy: vi
+      .spyOn(PalaceAssignment, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deletePalaceRoomPrefsSpy: vi
+      .spyOn(PalaceRoomPreference, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteStructuringJobsSpy: vi
       .spyOn(MaterialStructuringJob, 'deleteMany')
