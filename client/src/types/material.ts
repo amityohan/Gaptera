@@ -1,5 +1,11 @@
 export type MaterialStatus = 'uploaded' | 'processing' | 'ready' | 'failed';
 
+export type MaterialStructuringStatus =
+  | 'idle'
+  | 'structuring'
+  | 'ready'
+  | 'failed';
+
 export type MaterialProcessingErrorCode =
   | 'INVALID_PDF'
   | 'PASSWORD_PROTECTED'
@@ -22,6 +28,14 @@ export interface PublicMaterial {
   hasExtractableText: boolean | null;
   extractedAt: string | null;
   processingErrorCode: MaterialProcessingErrorCode | null;
+  structuringStatus?: MaterialStructuringStatus;
+  activeStructuringVersion?: number;
+  structuringErrorCode?: string | null;
+  structuredAt?: string | null;
+  topicCount?: number | null;
+  subtopicCount?: number | null;
+  conceptCount?: number | null;
+  relationshipCount?: number | null;
   createdAt: string;
   updatedAt: string;
 }
