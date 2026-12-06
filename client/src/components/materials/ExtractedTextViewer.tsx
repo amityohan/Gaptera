@@ -16,10 +16,18 @@ import { Card } from '../ui/Card';
 
 interface ExtractedTextViewerProps {
   material: PublicMaterial;
+  initialPage?: number;
 }
 
-export function ExtractedTextViewer({ material }: ExtractedTextViewerProps) {
-  const [currentPage, setCurrentPage] = useState(1);
+export function ExtractedTextViewer({
+  material,
+  initialPage,
+}: ExtractedTextViewerProps) {
+  const safeInitialPage =
+    initialPage && Number.isInteger(initialPage) && initialPage >= 1
+      ? initialPage
+      : 1;
+  const [currentPage, setCurrentPage] = useState(safeInitialPage);
   const [pageResponse, setPageResponse] =
     useState<MaterialPagesResponse | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
@@ -37,10 +45,10 @@ export function ExtractedTextViewer({ material }: ExtractedTextViewerProps) {
   }, []);
 
   useEffect(() => {
-    setCurrentPage(1);
+    setCurrentPage(safeInitialPage);
     setPageResponse(null);
     setPageError(null);
-  }, [material.id]);
+  }, [material.id, safeInitialPage]);
 
   useEffect(() => {
     if (material.status !== 'ready' || material.hasExtractableText === false) {

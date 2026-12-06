@@ -15,6 +15,7 @@
     "test:client": "npm test --workspace=client",
     "test:client:materials:library": "npm run test:materials:library --workspace=client",
     "test:client:materials:details": "npm run test:materials:details --workspace=client",
+    "test:client:learning": "npm run test:learning --workspace=client",
     "test:server": "npm test --workspace=server",
     "test:server:gemini": "npm run test:gemini --workspace=server",
     "test:gemini:smoke": "npm run test:gemini:smoke --workspace=server",
@@ -32,6 +33,7 @@
     "test:e2e:materials": "playwright test e2e/materials-upload.api.spec.ts",
     "test:e2e:materials:ui": "playwright test e2e/materials-ui.spec.ts",
     "test:e2e:processing": "playwright test e2e/materials-processing.api.spec.ts",
+    "test:e2e:learning": "playwright test e2e/learning-workflow.spec.ts",
     "test:coverage": "npm run test:coverage --workspace=client && npm run test:coverage --workspace=server"
   },
   "devDependencies": {

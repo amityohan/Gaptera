@@ -12,7 +12,9 @@ import {
   Type,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { LearningScopePanel } from '../components/learning/LearningScopePanel';
+import { LearningSessionHistory } from '../components/learning/LearningSessionHistory';
 import { DeleteMaterialDialog } from '../components/materials/DeleteMaterialDialog';
 import { ExtractedTextViewer } from '../components/materials/ExtractedTextViewer';
 import { MaterialStatusBadge } from '../components/materials/MaterialStatusBadge';
@@ -37,7 +39,15 @@ import {
 
 export function MaterialDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+
+  const rawPageParam = searchParams.get('page');
+  const requestedPage = rawPageParam ? Number(rawPageParam) : undefined;
+  const initialReaderPage =
+    requestedPage && Number.isInteger(requestedPage) && requestedPage >= 1
+      ? requestedPage
+      : undefined;
 
   const [material, setMaterial] = useState<PublicMaterial | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -440,8 +450,18 @@ export function MaterialDetailPage() {
             onRefreshStatus={() => void loadMaterial()}
           />
 
+          <LearningScopePanel
+            material={material}
+            onRefreshMaterial={() => void loadMaterial()}
+          />
+
+          <LearningSessionHistory material={material} />
+
           {material.status === 'ready' ? (
-            <ExtractedTextViewer material={material} />
+            <ExtractedTextViewer
+              material={material}
+              initialPage={initialReaderPage}
+            />
           ) : null}
 
           <DeleteMaterialDialog

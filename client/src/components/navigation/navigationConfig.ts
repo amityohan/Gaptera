@@ -46,6 +46,15 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export function getRouteMeta(pathname: string): RouteMeta {
+  if (pathname.startsWith('/learn/session/')) {
+    return {
+      title: 'Learning Session',
+      subtitle: 'Explain concepts in your own words and uncover knowledge gaps',
+      breadcrumb: 'Learn / Session',
+      accent: 'violet',
+    };
+  }
+
   const match = NAV_ITEMS.find((item) =>
     item.path === '/' ? pathname === '/' : pathname.startsWith(item.path),
   );

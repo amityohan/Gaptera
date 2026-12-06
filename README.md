@@ -223,6 +223,16 @@ Controlled error codes: `PROVIDER_NOT_CONFIGURED` (`503`), `PROVIDER_AUTH_FAILED
   - `npm run test:server:learning` — Unit tests for grounded scoring, evaluation schema validation, Gemini evaluator usage recording, and route/auth/duplicate guards.
   - `npm run test:integration:learning` — Real-MongoDB (`gaptera_test`) integration test for end-to-end session creation, submission, ownership isolation, failed evaluation handling, and historical generation consistency.
 
+## Learning Experience Frontend (Phase 6B)
+
+- **Entry points & scope selection** (`MaterialDetailPage` + `LearningScopePanel`): Structured materials expose a dedicated **Feynman Active Learning** panel where students choose either a **Full Topic** or a **Single Concept** without seeing concept definitions or answers beforehand, then start a session via `POST /api/materials/:id/learning-sessions`. Unprocessed, structuring, failed, or concept-empty materials are guarded cleanly.
+- **Learning session workspace** (`/learn/session/:sessionId`, `LearningSessionPage`): Fetches the persisted session on load (survives browser refresh), displays the backend `promptInstruction` and concise Feynman tips, provides a spacious multiline explanation editor with `10–15,000` character validation, preserves unfinished drafts in `localStorage` scoped strictly to `(userId, sessionId)` (cleared on accepted submission, never storing credentials), prevents duplicate submissions, and inspects persisted session status on uncertain network failures rather than auto-resubmitting.
+- **Evaluation results** (`EvaluationResultsView`): Displays the overall understanding score (framed as feedback on this explanation, not a grade), all four backend dimension scores via `ProgressBar`, color+text knowledge-gap counts (`Covered`, `Partial`, `Incorrect`, `Missing` with an explicit Missing-vs-Incorrect callout), filterable expandable `<details>` concept assessments with source-page links (`/materials/:id?page=N`), backend strengths/gaps/suggestions/uncertain claims, and generation-safe "Start Another Session" recovery.
+- **Material session history** (`LearningSessionHistory`): Lists the user's sessions for a material with scope, status, generation badge, date, and score, allowing students to resume `in_progress` sessions or reopen persisted `completed` evaluations.
+- **Phase 6B test commands** (mocked/deterministic evaluations; zero live Gemini calls):
+  - `npm run test:client:learning` — Focused React Testing Library unit tests for scope selection, explanation validation, draft persistence, submission states, evaluation rendering, session history, and historical generation fallback.
+  - `npm run test:e2e:learning` — Focused Playwright E2E suite (requires `MONGODB_TEST_URI` / `MONGODB_URI` pointing to `gaptera_test`) covering auth, scope selection, session creation, deterministic evaluation persistence, knowledge-gap inspection, and reopening from session history.
+
 ## Local PDF Visual Extraction & Storage (Phase 5C.2)
 
 - **Pipeline**: Uses `unpdf`, `@napi-rs/canvas`, and `sharp` strictly on the backend to extract embedded raster images, detect CTM-aware vector diagram clusters for cropping, and retain full-page fallback renders on low-text or dense unsegmentable pages. Original PDFs stay untouched.

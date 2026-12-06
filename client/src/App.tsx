@@ -3,6 +3,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
+import { LearningSessionPage } from './pages/LearningSessionPage';
 import { LoginPage } from './pages/LoginPage';
 import { MaterialDetailPage } from './pages/MaterialDetailPage';
 import { MaterialsPage } from './pages/MaterialsPage';
@@ -25,6 +26,10 @@ function App() {
           <Route index element={<DashboardPage />} />
           <Route path="materials" element={<MaterialsPage />} />
           <Route path="materials/:id" element={<MaterialDetailPage />} />
+          <Route
+            path="learn/session/:sessionId"
+            element={<LearningSessionPage />}
+          />
           <Route path="memory-palace" element={<MemoryPalacePage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="settings" element={<SettingsPage />} />
