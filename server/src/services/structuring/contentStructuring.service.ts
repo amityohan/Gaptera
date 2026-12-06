@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { Types, type HydratedDocument } from 'mongoose';
 import { env } from '../../config/env.js';
-import { resolveStructuringProfile } from '../../config/structuringProfiles.js';
+import {
+  resolveStructuringProfile,
+  resolveUserStructuringProfile,
+} from '../../config/structuringProfiles.js';
 import {
   Concept,
   toPublicConcept,
@@ -413,7 +416,7 @@ export class ContentStructuringService {
       throw new AppError(404, 'Material not found');
     }
 
-    const profileConfig = resolveStructuringProfile(options.profile);
+    const profileConfig = resolveUserStructuringProfile(options.profile);
 
     if (existing.status !== 'ready') {
       throw new ContentStructuringError(
@@ -1340,7 +1343,7 @@ export class ContentStructuringService {
       throw new AppError(404, 'Material not found');
     }
 
-    const profileConfig = resolveStructuringProfile(options.profile);
+    const profileConfig = resolveUserStructuringProfile(options.profile);
 
     if (existing.status !== 'ready') {
       throw new ContentStructuringError(

@@ -24,7 +24,7 @@ const DEFAULT_STRUCTURING_TIMEOUT_MS = 60_000;
 const DEFAULT_STRUCTURING_LEASE_MS = 120_000;
 const DEFAULT_GEMINI_MODEL_FAST = 'gemini-3.1-flash-lite';
 const DEFAULT_GEMINI_MODEL_STANDARD = 'gemini-3.8-flash';
-const DEFAULT_STRUCTURING_DEFAULT_PROFILE = 'balanced' as const;
+const DEFAULT_STRUCTURING_DEFAULT_PROFILE = 'economy' as const;
 const DEFAULT_GEMINI_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_GEMINI_MAX_RETRIES = 2;
 const DEFAULT_STRUCTURING_MAX_COST_USD_ECONOMY = 0.06;
@@ -81,6 +81,9 @@ function parseStructuringDefaultProfile(
   raw: string | undefined,
 ): 'economy' | 'balanced' {
   const normalized = raw?.trim().toLowerCase();
+  if (normalized === 'balanced') {
+    return 'balanced';
+  }
   if (normalized === 'economy') {
     return 'economy';
   }

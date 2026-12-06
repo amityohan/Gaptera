@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Types } from 'mongoose';
 import { AiUsageRecord } from '../models/aiUsageRecord.model.js';
 import { Concept } from '../models/concept.model.js';
+import { ConceptProgress } from '../models/conceptProgress.model.js';
 import { ConceptRelationship } from '../models/conceptRelationship.model.js';
 import { GenerationBudgetLedger } from '../models/generationBudgetLedger.model.js';
 import { LearningSession } from '../models/learningSession.model.js';
@@ -170,6 +171,7 @@ export async function deleteUserMaterial(
   await AiUsageRecord.deleteMany({ materialId: material._id, userId });
   await GenerationBudgetLedger.deleteMany({ materialId: material._id, userId });
   await LearningSession.deleteMany({ materialId: material._id, userId });
+  await ConceptProgress.deleteMany({ materialId: material._id, userId });
   await MaterialStructuringJob.deleteMany({ materialId: material._id, userId });
   await VisualInterpretation.deleteMany({ materialId: material._id, userId });
   await MaterialVisualOccurrence.deleteMany({ materialId: material._id, userId });

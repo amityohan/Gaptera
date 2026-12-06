@@ -424,6 +424,15 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
     expect(premiumRes.status).toBe(403);
     expect(premiumRes.body.code).toBe('PROFILE_NOT_AVAILABLE');
 
+    // 403 on balanced profile for user-initiated MVP structuring
+    const balancedRes = await request(app)
+      .post(`/api/materials/${MATERIAL_ID}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', makeAuthCookie(USER_A_ID))
+      .send({ profile: 'balanced' });
+    expect(balancedRes.status).toBe(403);
+    expect(balancedRes.body.code).toBe('PROFILE_NOT_AVAILABLE');
+
     // 400 on unknown profile
     const unknownRes = await request(app)
       .post(`/api/materials/${MATERIAL_ID}/structure`)
@@ -592,7 +601,7 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
     });
 
     await expect(
-      service.structureMaterial(USER_A_ID, MATERIAL_ID, { profile: 'balanced' }),
+      service.structureMaterial(USER_A_ID, MATERIAL_ID),
     ).rejects.toMatchObject({
       statusCode: 422,
       code: 'INVALID_STRUCTURED_OUTPUT',

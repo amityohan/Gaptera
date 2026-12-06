@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LearningScopePanel } from '../components/learning/LearningScopePanel';
 import { LearningSessionHistory } from '../components/learning/LearningSessionHistory';
+import { StructuringControlPanel } from '../components/learning/StructuringControlPanel';
 import { LearningSessionPage } from '../pages/LearningSessionPage';
 import { ApiError } from '../services/api';
 import * as learningService from '../services/learning.service';
@@ -470,5 +471,144 @@ describe('Phase 6B Learning Experience Frontend', () => {
     expect(await screen.findByTestId('overall-score')).toHaveTextContent('68%');
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(getSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('omits the processing profile selector and uses economy for initial structuring, retry, and regeneration', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(learningService, 'getMaterialStructuringStatus').mockResolvedValue({
+      materialId: 'mat-101',
+      structuringStatus: 'idle',
+      activeStructuringVersion: 0,
+      structuringErrorCode: null,
+      structuredAt: null,
+      topicCount: null,
+      subtopicCount: null,
+      conceptCount: null,
+      relationshipCount: null,
+      hasUserEdits: false,
+      activeJob: null,
+      latestJob: null,
+    });
+    const startSpy = vi
+      .spyOn(learningService, 'startMaterialStructuring')
+      .mockResolvedValue({
+        accepted: true,
+        skipped: false,
+        jobId: 'job-1',
+        generationVersion: 1,
+        material: makeMaterial({ structuringStatus: 'structuring' }),
+      });
+
+    // 1. Initial structuring (idle)
+    const { rerender } = renderWithRouter(
+      <StructuringControlPanel
+        material={makeMaterial({
+          structuringStatus: 'idle',
+          activeStructuringVersion: 0,
+        })}
+        onStructuringComplete={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Processing Profile/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Balanced$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Economy$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Default$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Lower cost$/i)).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Structure with AI/i }),
+    );
+    await waitFor(() =>
+      expect(startSpy).toHaveBeenCalledWith('mat-101', {
+        profile: 'economy',
+        regenerate: false,
+        confirmOverwriteUserEdits: undefined,
+      }),
+    );
+
+    // 2. Retry failed structuring
+    vi.spyOn(learningService, 'getMaterialStructuringStatus').mockResolvedValue({
+      materialId: 'mat-101',
+      structuringStatus: 'failed',
+      activeStructuringVersion: 0,
+      structuringErrorCode: 'STRUCTURING_FAILED',
+      structuredAt: null,
+      topicCount: null,
+      subtopicCount: null,
+      conceptCount: null,
+      relationshipCount: null,
+      hasUserEdits: false,
+      activeJob: null,
+      latestJob: null,
+    });
+
+    rerender(
+      <StructuringControlPanel
+        material={makeMaterial({
+          structuringStatus: 'failed',
+          activeStructuringVersion: 0,
+        })}
+        onStructuringComplete={vi.fn()}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole('button', { name: /Retry Structuring/i }),
+    );
+    await waitFor(() =>
+      expect(startSpy).toHaveBeenLastCalledWith('mat-101', {
+        profile: 'economy',
+        regenerate: false,
+        confirmOverwriteUserEdits: undefined,
+      }),
+    );
+
+    // 3. Regenerate existing ready content
+    vi.spyOn(learningService, 'getMaterialStructuringStatus').mockResolvedValue({
+      materialId: 'mat-101',
+      structuringStatus: 'ready',
+      activeStructuringVersion: 1,
+      structuringErrorCode: null,
+      structuredAt: '2026-12-01T10:05:00.000Z',
+      topicCount: 1,
+      subtopicCount: 0,
+      conceptCount: 4,
+      relationshipCount: 2,
+      hasUserEdits: false,
+      activeJob: null,
+      latestJob: null,
+    });
+
+    rerender(
+      <StructuringControlPanel
+        material={makeMaterial({
+          structuringStatus: 'ready',
+          activeStructuringVersion: 1,
+        })}
+        onStructuringComplete={vi.fn()}
+        onOpenExplorer={vi.fn()}
+        onOpenLearning={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByRole('button', { name: /Explore Content/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Start Learning/i }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Regenerate Content/i }),
+    );
+    await waitFor(() =>
+      expect(startSpy).toHaveBeenLastCalledWith('mat-101', {
+        profile: 'economy',
+        regenerate: true,
+        confirmOverwriteUserEdits: undefined,
+      }),
+    );
   });
 });

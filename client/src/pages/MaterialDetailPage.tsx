@@ -1,7 +1,10 @@
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
+  Brain,
   Calendar,
+  Compass,
   Download,
   FileText,
   HardDrive,
@@ -9,12 +12,16 @@ import {
   Layers,
   RefreshCw,
   Trash2,
+  TrendingUp,
   Type,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { LearningProgressPanel } from '../components/learning/LearningProgressPanel';
 import { LearningScopePanel } from '../components/learning/LearningScopePanel';
 import { LearningSessionHistory } from '../components/learning/LearningSessionHistory';
+import { StructuredContentExplorer } from '../components/learning/StructuredContentExplorer';
+import { StructuringControlPanel } from '../components/learning/StructuringControlPanel';
 import { DeleteMaterialDialog } from '../components/materials/DeleteMaterialDialog';
 import { ExtractedTextViewer } from '../components/materials/ExtractedTextViewer';
 import { MaterialStatusBadge } from '../components/materials/MaterialStatusBadge';
@@ -37,9 +44,12 @@ import {
   getProcessingErrorMessage,
 } from '../utils/materialFormatters';
 
+type MaterialTab = 'overview' | 'explore' | 'learn' | 'progress' | 'source';
+
 export function MaterialDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const rawPageParam = searchParams.get('page');
@@ -48,6 +58,18 @@ export function MaterialDetailPage() {
     requestedPage && Number.isInteger(requestedPage) && requestedPage >= 1
       ? requestedPage
       : undefined;
+
+  const [activeTab, setActiveTab] = useState<MaterialTab>(() => {
+    if (initialReaderPage) return 'source';
+    if (location.hash === '#learning') return 'learn';
+    return 'overview';
+  });
+  const [explorerConceptId, setExplorerConceptId] = useState<string | null>(
+    null,
+  );
+  const [readerPageOverride, setReaderPageOverride] = useState<
+    number | undefined
+  >(initialReaderPage);
 
   const [material, setMaterial] = useState<PublicMaterial | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -251,6 +273,38 @@ export function MaterialDetailPage() {
     }
   };
 
+  useEffect(() => {
+    if (initialReaderPage) {
+      setReaderPageOverride(initialReaderPage);
+      setActiveTab('source');
+    }
+  }, [initialReaderPage]);
+
+  useEffect(() => {
+    if (location.hash === '#learning') {
+      setActiveTab('learn');
+    }
+  }, [location.hash]);
+
+  const handleOpenSourcePage = useCallback(
+    (pageNumber: number) => {
+      setReaderPageOverride(pageNumber);
+      setSearchParams({ page: String(pageNumber) }, { replace: true });
+      setActiveTab('source');
+    },
+    [setSearchParams],
+  );
+
+  const handleReviewConcept = useCallback((conceptId: string) => {
+    setExplorerConceptId(conceptId);
+    setActiveTab('explore');
+  }, []);
+
+  const hasStructuredGeneration =
+    material !== null &&
+    material.status === 'ready' &&
+    (material.activeStructuringVersion ?? 0) > 0;
+
   return (
     <div className="space-y-6">
       <div>
@@ -441,28 +495,159 @@ export function MaterialDetailPage() {
             </div>
           ) : null}
 
-          <ProcessingControlPanel
-            material={material}
-            isProcessing={isProcessing}
-            errorMessage={processError}
-            noticeMessage={processNotice}
-            onProcess={() => void handleProcess()}
-            onRefreshStatus={() => void loadMaterial()}
-          />
+          {hasStructuredGeneration ? (
+            <div className="space-y-6">
+              {/* Single-row horizontally scrollable tablist (no wrapping) */}
+              <div
+                role="tablist"
+                aria-label="Material workspace sections"
+                className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle pb-px"
+              >
+                {(
+                  [
+                    { id: 'overview' as const, label: 'Overview', icon: Layers },
+                    {
+                      id: 'explore' as const,
+                      label: 'Explore Content',
+                      icon: Compass,
+                    },
+                    {
+                      id: 'learn' as const,
+                      label: 'Learn & Sessions',
+                      icon: Brain,
+                    },
+                    {
+                      id: 'progress' as const,
+                      label: 'Progress & Gaps',
+                      icon: TrendingUp,
+                    },
+                    {
+                      id: 'source' as const,
+                      label: 'Source Reader',
+                      icon: BookOpen,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const isSelected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`material-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={(e) => {
+                        setActiveTab(tab.id);
+                        e.currentTarget.scrollIntoView?.({
+                          block: 'nearest',
+                          inline: 'nearest',
+                        });
+                      }}
+                      className={`relative flex shrink-0 items-center gap-2 px-3.5 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
+                        isSelected
+                          ? 'text-violet-ink after:absolute after:inset-x-0 after:bottom-0 after:border-b-[3px] after:border-violet'
+                          : 'text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          <LearningScopePanel
-            material={material}
-            onRefreshMaterial={() => void loadMaterial()}
-          />
+              {activeTab === 'overview' ? (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="material-tab-overview"
+                  className="space-y-6"
+                >
+                  <ProcessingControlPanel
+                    material={material}
+                    isProcessing={isProcessing}
+                    errorMessage={processError}
+                    noticeMessage={processNotice}
+                    onProcess={() => void handleProcess()}
+                    onRefreshStatus={() => void loadMaterial()}
+                  />
+                  <StructuringControlPanel
+                    material={material}
+                    onStructuringComplete={() => void loadMaterial()}
+                    onOpenExplorer={() => setActiveTab('explore')}
+                    onOpenLearning={() => setActiveTab('learn')}
+                  />
+                </div>
+              ) : activeTab === 'explore' ? (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="material-tab-explore"
+                >
+                  <StructuredContentExplorer
+                    material={material}
+                    initialConceptId={explorerConceptId}
+                    onOpenSourcePage={handleOpenSourcePage}
+                  />
+                </div>
+              ) : activeTab === 'learn' ? (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="material-tab-learn"
+                  className="space-y-6"
+                >
+                  <LearningScopePanel
+                    material={material}
+                    onRefreshMaterial={() => void loadMaterial()}
+                  />
+                  <LearningSessionHistory material={material} />
+                </div>
+              ) : activeTab === 'progress' ? (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="material-tab-progress"
+                >
+                  <LearningProgressPanel
+                    material={material}
+                    onReviewConcept={handleReviewConcept}
+                    onOpenSourcePage={handleOpenSourcePage}
+                  />
+                </div>
+              ) : (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="material-tab-source"
+                >
+                  <ExtractedTextViewer
+                    material={material}
+                    initialPage={readerPageOverride}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <ProcessingControlPanel
+                material={material}
+                isProcessing={isProcessing}
+                errorMessage={processError}
+                noticeMessage={processNotice}
+                onProcess={() => void handleProcess()}
+                onRefreshStatus={() => void loadMaterial()}
+              />
 
-          <LearningSessionHistory material={material} />
+              <StructuringControlPanel
+                material={material}
+                onStructuringComplete={() => void loadMaterial()}
+              />
 
-          {material.status === 'ready' ? (
-            <ExtractedTextViewer
-              material={material}
-              initialPage={initialReaderPage}
-            />
-          ) : null}
+              {material.status === 'ready' ? (
+                <ExtractedTextViewer
+                  material={material}
+                  initialPage={readerPageOverride}
+                />
+              ) : null}
+            </>
+          )}
 
           <DeleteMaterialDialog
             material={deleteDialogOpen ? material : null}
