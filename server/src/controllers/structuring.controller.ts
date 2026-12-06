@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import {
+  ContentStructuringService,
   StructuringConfirmationRequiredError,
   StructuringFailureOutcomeError,
   contentStructuringService,
@@ -37,169 +38,193 @@ function parseOptionalBooleanFlag(
   return value;
 }
 
-export async function structureMaterialHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const body = asObjectBody(req.body);
-  const regenerate = parseOptionalBooleanFlag(body.regenerate, 'regenerate');
-  const confirmOverwriteUserEdits = parseOptionalBooleanFlag(
-    body.confirmOverwriteUserEdits,
-    'confirmOverwriteUserEdits',
-  );
-
-  try {
-    const result = await contentStructuringService.structureMaterial(
-      userId,
-      materialId,
-      {
-        regenerate,
-        confirmOverwriteUserEdits,
-      },
-    );
-    res.status(200).json(result);
-  } catch (error) {
-    if (error instanceof StructuringConfirmationRequiredError) {
-      res.status(error.statusCode).json({
-        error: error.message,
-        code: error.code,
-        requiresConfirmation: error.requiresConfirmation,
-        editedCount: error.editedCount,
-        material: error.material,
-      });
-      return;
-    }
-
-    if (error instanceof StructuringFailureOutcomeError) {
-      res.status(error.statusCode).json({
-        error: error.message,
-        code: error.code,
-        material: error.material,
-      });
-      return;
-    }
-
-    if (error instanceof ContentStructuringError) {
-      res.status(error.statusCode).json({
-        error: error.message,
-        code: error.code,
-      });
-      return;
-    }
-
-    throw error;
-  }
-}
-
-export async function getStructuringStatusHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const status = await contentStructuringService.getMaterialStructuringStatus(
-    userId,
-    materialId,
-  );
-  res.status(200).json(status);
-}
-
-export async function getMaterialStructureHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-
-  let includeRelationships = true;
-  if (req.query.includeRelationships !== undefined) {
-    const raw = String(req.query.includeRelationships).trim().toLowerCase();
-    if (raw === 'false') {
-      includeRelationships = false;
-    } else if (raw === 'true') {
-      includeRelationships = true;
-    } else {
-      throw new AppError(
-        400,
-        'Query parameter "includeRelationships" must be true or false',
+export function createStructuringController(
+  service: ContentStructuringService = contentStructuringService,
+) {
+  return {
+    async structureMaterialHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const body = asObjectBody(req.body);
+      const regenerate = parseOptionalBooleanFlag(
+        body.regenerate,
+        'regenerate',
       );
-    }
-  }
+      const confirmOverwriteUserEdits = parseOptionalBooleanFlag(
+        body.confirmOverwriteUserEdits,
+        'confirmOverwriteUserEdits',
+      );
+      const profile = body.profile;
 
-  const result = await contentStructuringService.getMaterialStructure(
-    userId,
-    materialId,
-    includeRelationships,
-  );
-  res.status(200).json(result);
+      try {
+        const result = await service.structureMaterial(userId, materialId, {
+          regenerate,
+          confirmOverwriteUserEdits,
+          profile,
+        });
+        res.status(200).json(result);
+      } catch (error) {
+        if (error instanceof StructuringConfirmationRequiredError) {
+          res.status(error.statusCode).json({
+            error: error.message,
+            code: error.code,
+            requiresConfirmation: error.requiresConfirmation,
+            editedCount: error.editedCount,
+            material: error.material,
+          });
+          return;
+        }
+
+        if (error instanceof StructuringFailureOutcomeError) {
+          res.status(error.statusCode).json({
+            error: error.message,
+            code: error.code,
+            material: error.material,
+          });
+          return;
+        }
+
+        if (error instanceof ContentStructuringError) {
+          res.status(error.statusCode).json({
+            error: error.message,
+            code: error.code,
+          });
+          return;
+        }
+
+        throw error;
+      }
+    },
+
+    async getStructuringStatusHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const status = await service.getMaterialStructuringStatus(
+        userId,
+        materialId,
+      );
+      res.status(200).json(status);
+    },
+
+    async getMaterialStructureHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+
+      let includeRelationships = true;
+      if (req.query.includeRelationships !== undefined) {
+        const raw = String(req.query.includeRelationships).trim().toLowerCase();
+        if (raw === 'false') {
+          includeRelationships = false;
+        } else if (raw === 'true') {
+          includeRelationships = true;
+        } else {
+          throw new AppError(
+            400,
+            'Query parameter "includeRelationships" must be true or false',
+          );
+        }
+      }
+
+      const result = await service.getMaterialStructure(
+        userId,
+        materialId,
+        includeRelationships,
+      );
+      res.status(200).json(result);
+    },
+
+    async getMaterialTopicHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const topicId = String(req.params.topicId ?? '');
+
+      const result = await service.getMaterialTopic(
+        userId,
+        materialId,
+        topicId,
+      );
+      res.status(200).json(result);
+    },
+
+    async getMaterialConceptHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const conceptId = String(req.params.conceptId ?? '');
+
+      const result = await service.getMaterialConcept(
+        userId,
+        materialId,
+        conceptId,
+      );
+      res.status(200).json(result);
+    },
+
+    async updateMaterialTopicHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const topicId = String(req.params.topicId ?? '');
+      const body = asObjectBody(req.body);
+
+      const topic = await service.updateMaterialTopic(
+        userId,
+        materialId,
+        topicId,
+        body,
+      );
+      res.status(200).json({ topic });
+    },
+
+    async updateMaterialConceptHandler(
+      req: Request,
+      res: Response,
+    ): Promise<void> {
+      const userId = requireUserId(req);
+      const materialId = String(req.params.id ?? '');
+      const conceptId = String(req.params.conceptId ?? '');
+      const body = asObjectBody(req.body);
+
+      const concept = await service.updateMaterialConcept(
+        userId,
+        materialId,
+        conceptId,
+        body,
+      );
+      res.status(200).json({ concept });
+    },
+  };
 }
 
-export async function getMaterialTopicHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const topicId = String(req.params.topicId ?? '');
+const defaultController = createStructuringController();
 
-  const result = await contentStructuringService.getMaterialTopic(
-    userId,
-    materialId,
-    topicId,
-  );
-  res.status(200).json(result);
-}
-
-export async function getMaterialConceptHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const conceptId = String(req.params.conceptId ?? '');
-
-  const result = await contentStructuringService.getMaterialConcept(
-    userId,
-    materialId,
-    conceptId,
-  );
-  res.status(200).json(result);
-}
-
-export async function updateMaterialTopicHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const topicId = String(req.params.topicId ?? '');
-  const body = asObjectBody(req.body);
-
-  const topic = await contentStructuringService.updateMaterialTopic(
-    userId,
-    materialId,
-    topicId,
-    body,
-  );
-  res.status(200).json({ topic });
-}
-
-export async function updateMaterialConceptHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const userId = requireUserId(req);
-  const materialId = String(req.params.id ?? '');
-  const conceptId = String(req.params.conceptId ?? '');
-  const body = asObjectBody(req.body);
-
-  const concept = await contentStructuringService.updateMaterialConcept(
-    userId,
-    materialId,
-    conceptId,
-    body,
-  );
-  res.status(200).json({ concept });
-}
+export const structureMaterialHandler =
+  defaultController.structureMaterialHandler;
+export const getStructuringStatusHandler =
+  defaultController.getStructuringStatusHandler;
+export const getMaterialStructureHandler =
+  defaultController.getMaterialStructureHandler;
+export const getMaterialTopicHandler =
+  defaultController.getMaterialTopicHandler;
+export const getMaterialConceptHandler =
+  defaultController.getMaterialConceptHandler;
+export const updateMaterialTopicHandler =
+  defaultController.updateMaterialTopicHandler;
+export const updateMaterialConceptHandler =
+  defaultController.updateMaterialConceptHandler;

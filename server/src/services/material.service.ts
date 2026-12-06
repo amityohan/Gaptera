@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Types } from 'mongoose';
+import { AiUsageRecord } from '../models/aiUsageRecord.model.js';
 import { Concept } from '../models/concept.model.js';
 import { ConceptRelationship } from '../models/conceptRelationship.model.js';
 import {
@@ -9,11 +10,9 @@ import {
   type MaterialStatus,
   type PublicMaterial,
 } from '../models/material.model.js';
-import {
-  MaterialPage,
-  toPublicMaterialPage,
-  type PublicMaterialPage,
-} from '../models/materialPage.model.js';
+import { MaterialPage, toPublicMaterialPage, type PublicMaterialPage } from '../models/materialPage.model.js';
+import { MaterialVisualAsset } from '../models/materialVisualAsset.model.js';
+import { MaterialVisualOccurrence } from '../models/materialVisualOccurrence.model.js';
 import { Subtopic } from '../models/subtopic.model.js';
 import { Topic } from '../models/topic.model.js';
 import { AppError } from '../utils/appError.js';
@@ -31,7 +30,9 @@ import {
   type PdfExtractionService,
 } from './extraction/pdfExtraction.service.js';
 import { materialStorage } from './storage/localFileStorage.service.js';
+import { visualAssetStorage } from './storage/localVisualAssetStorage.service.js';
 import type { MaterialStorage } from './storage/storage.interface.js';
+import type { VisualAssetStorage } from './storage/visualAssetStorage.interface.js';
 
 export interface MaterialDownload {
   stream: NodeJS.ReadableStream;
@@ -139,6 +140,7 @@ export async function deleteUserMaterial(
   userId: string,
   materialId: string,
   storage: MaterialStorage = materialStorage,
+  visualStorage: VisualAssetStorage = visualAssetStorage,
 ): Promise<void> {
   if (!Types.ObjectId.isValid(materialId)) {
     throw new AppError(400, 'Invalid material ID');
@@ -149,7 +151,21 @@ export async function deleteUserMaterial(
     throw new AppError(404, 'Material not found');
   }
 
+  const visualAssets = await MaterialVisualAsset.find({
+    materialId: material._id,
+    userId,
+  }).select('storageKey');
+  const visualKeys = visualAssets
+    .map((asset) => asset.storageKey)
+    .filter((key) => typeof key === 'string' && key.length > 0);
+
   await storage.delete(material.storageKey);
+  if (visualKeys.length > 0) {
+    await visualStorage.deleteMany(visualKeys);
+  }
+  await AiUsageRecord.deleteMany({ materialId: material._id, userId });
+  await MaterialVisualOccurrence.deleteMany({ materialId: material._id, userId });
+  await MaterialVisualAsset.deleteMany({ materialId: material._id, userId });
   await ConceptRelationship.deleteMany({ materialId: material._id, userId });
   await Concept.deleteMany({ materialId: material._id, userId });
   await Subtopic.deleteMany({ materialId: material._id, userId });

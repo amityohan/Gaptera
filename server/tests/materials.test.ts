@@ -5,10 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import * as databaseConfig from '../src/config/database.js';
 import { env } from '../src/config/env.js';
+import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
+import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
 import { PdfExtractionError } from '../src/services/extraction/extraction.types.js';
@@ -17,6 +20,7 @@ import {
   LocalFileStorageService,
   materialStorage,
 } from '../src/services/storage/localFileStorage.service.js';
+import { visualAssetStorage } from '../src/services/storage/localVisualAssetStorage.service.js';
 import { AppError } from '../src/utils/appError.js';
 import { signAuthToken } from '../src/utils/jwt.js';
 import { logger } from '../src/utils/logger.js';
@@ -61,6 +65,10 @@ function makeMockMaterial(
     subtopicCount: overrides.subtopicCount ?? null,
     conceptCount: overrides.conceptCount ?? null,
     relationshipCount: overrides.relationshipCount ?? null,
+    visualExtractionStatus: overrides.visualExtractionStatus ?? 'idle',
+    visualAssetCount: overrides.visualAssetCount ?? null,
+    visualExtractedAt: overrides.visualExtractedAt ?? null,
+    visualExtractionErrorCode: overrides.visualExtractionErrorCode ?? null,
     createdAt: overrides.createdAt ?? now,
     updatedAt: overrides.updatedAt ?? now,
   } as unknown as HydratedDocument<IMaterial>;
@@ -68,6 +76,21 @@ function makeMockMaterial(
 
 function mockChildCollectionDeletes() {
   return {
+    findVisualsSpy: vi.spyOn(MaterialVisualAsset, 'find').mockReturnValue({
+      select: vi.fn().mockResolvedValue([]),
+    } as never),
+    deleteVisualStorageSpy: vi
+      .spyOn(visualAssetStorage, 'deleteMany')
+      .mockResolvedValue(undefined),
+    deleteVisualOccurrencesSpy: vi
+      .spyOn(MaterialVisualOccurrence, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteVisualsSpy: vi
+      .spyOn(MaterialVisualAsset, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteUsageSpy: vi
+      .spyOn(AiUsageRecord, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteRelationshipsSpy: vi
       .spyOn(ConceptRelationship, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 }),
@@ -159,6 +182,10 @@ describe('Material API (/api/materials)', () => {
         subtopicCount: null,
         conceptCount: null,
         relationshipCount: null,
+        visualExtractionStatus: 'idle',
+        visualAssetCount: null,
+        visualExtractedAt: null,
+        visualExtractionErrorCode: null,
         createdAt: '2026-11-30T00:00:00.000Z',
         updatedAt: '2026-11-30T00:00:00.000Z',
       });
@@ -274,6 +301,8 @@ describe('Material API (/api/materials)', () => {
         .spyOn(materialStorage, 'delete')
         .mockResolvedValue(undefined);
       const {
+        deleteVisualOccurrencesSpy,
+        deleteVisualsSpy,
         deleteRelationshipsSpy,
         deleteConceptsSpy,
         deleteSubtopicsSpy,
@@ -311,6 +340,8 @@ describe('Material API (/api/materials)', () => {
         materialId: MATERIAL_ID,
         userId: USER_A_ID,
       };
+      expect(deleteVisualOccurrencesSpy).toHaveBeenCalledWith(scopeFilter);
+      expect(deleteVisualsSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteRelationshipsSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteConceptsSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteSubtopicsSpy).toHaveBeenCalledWith(scopeFilter);
@@ -468,6 +499,9 @@ describe('Material API (/api/materials)', () => {
     it('preserves the MongoDB record and returns a controlled 500 error on filesystem permission/I/O error', async () => {
       vi.spyOn(logger, 'error').mockImplementation(() => {});
       vi.spyOn(Material, 'findOne').mockResolvedValue(makeMockMaterial());
+      vi.spyOn(MaterialVisualAsset, 'find').mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
       const ioError = Object.assign(
         new Error('EACCES: permission denied, unlink /private/secret/key.pdf'),
         { code: 'EACCES' },
@@ -558,9 +592,31 @@ describe('Material API (/api/materials)', () => {
       vi.spyOn(logger, 'error').mockImplementation(() => {});
       const callOrder: string[] = [];
       vi.spyOn(Material, 'findOne').mockResolvedValue(makeMockMaterial());
+      vi.spyOn(MaterialVisualAsset, 'find').mockReturnValue({
+        select: vi
+          .fn()
+          .mockResolvedValue([
+            { storageKey: '507f1f77bcf86cd799439099_11111111-1111-4111-8111-111111111111.png' },
+          ]),
+      } as never);
       vi.spyOn(materialStorage, 'delete').mockImplementation(async () => {
         callOrder.push('storage');
       });
+      vi.spyOn(visualAssetStorage, 'deleteMany').mockImplementation(async () => {
+        callOrder.push('visual-storage');
+      });
+      vi.spyOn(AiUsageRecord, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('usage');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
+      vi.spyOn(MaterialVisualOccurrence, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('visual-occurrences');
+        return { acknowledged: true, deletedCount: 2 };
+      }) as never);
+      vi.spyOn(MaterialVisualAsset, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('visuals');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
       vi.spyOn(ConceptRelationship, 'deleteMany').mockImplementation((async () => {
         callOrder.push('relationships');
         return { acknowledged: true, deletedCount: 2 };
@@ -610,6 +666,10 @@ describe('Material API (/api/materials)', () => {
       expect(conceptSpy).toHaveBeenCalledTimes(2);
       expect(callOrder).toEqual([
         'storage',
+        'visual-storage',
+        'usage',
+        'visual-occurrences',
+        'visuals',
         'relationships',
         'concepts',
         'subtopics',

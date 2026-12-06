@@ -91,6 +91,14 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
     const conceptRelationshipsCollection = mongoose.connection.collection(
       'concept_relationships',
     );
+    const aiUsageRecordsCollection =
+      mongoose.connection.collection('ai_usage_records');
+    const visualOccurrencesCollection = mongoose.connection.collection(
+      'material_visual_occurrences',
+    );
+    const visualAssetsCollection = mongoose.connection.collection(
+      'material_visual_assets',
+    );
 
     const normalizedEmails = emails.map((e) => e.trim().toLowerCase());
     const userDocs = await usersCollection
@@ -114,7 +122,28 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
         }
       }
 
+      const visualsDir = path.resolve(
+        process.cwd(),
+        'server',
+        process.env.VISUAL_ASSETS_STORAGE_DIR ?? 'storage/visuals',
+      );
+      const visualDocs = await visualAssetsCollection
+        .find({ userId: { $in: userIds } })
+        .project({ storageKey: 1 })
+        .toArray();
+      for (const visual of visualDocs) {
+        if (typeof visual.storageKey === 'string' && visual.storageKey) {
+          const targetPath = path.resolve(visualsDir, visual.storageKey);
+          if (targetPath.startsWith(`${visualsDir}${path.sep}`)) {
+            await fs.unlink(targetPath).catch(() => {});
+          }
+        }
+      }
+
       await Promise.all([
+        aiUsageRecordsCollection.deleteMany({ userId: { $in: userIds } }),
+        visualOccurrencesCollection.deleteMany({ userId: { $in: userIds } }),
+        visualAssetsCollection.deleteMany({ userId: { $in: userIds } }),
         conceptRelationshipsCollection.deleteMany({ userId: { $in: userIds } }),
         conceptsCollection.deleteMany({ userId: { $in: userIds } }),
         subtopicsCollection.deleteMany({ userId: { $in: userIds } }),

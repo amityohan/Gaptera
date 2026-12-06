@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { StructuringProfileConfig } from '../../config/structuringProfiles.js';
 import type {
   ConceptAttributionStatus,
   IConceptKeyTerm,
@@ -121,6 +122,9 @@ export interface ContentStructuringInput {
     pageNumber: number;
     text: string;
   }>;
+  userId?: string;
+  generationVersion?: number;
+  profile?: StructuringProfileConfig;
 }
 
 export interface ContentStructuringProvider {

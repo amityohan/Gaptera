@@ -10,14 +10,18 @@ import {
   getDatabaseStatus,
 } from '../src/config/database.js';
 import { env } from '../src/config/env.js';
+import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Material } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
+import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { Topic } from '../src/models/topic.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { User } from '../src/models/user.model.js';
 import { materialStorage } from '../src/services/storage/localFileStorage.service.js';
+import { visualAssetStorage } from '../src/services/storage/localVisualAssetStorage.service.js';
 import { logger } from '../src/utils/logger.js';
 import { buildSimplePdf } from './helpers/pdfFixture.js';
 
@@ -132,7 +136,16 @@ describe('Materials processing & page retrieval real-MongoDB integration', () =>
         for (const mat of mats) {
           await materialStorage.delete(mat.storageKey).catch(() => {});
         }
+        const visuals = await MaterialVisualAsset.find({
+          userId: { $in: userIds },
+        }).select('storageKey');
+        await visualAssetStorage
+          .deleteMany(visuals.map((v) => v.storageKey))
+          .catch(() => {});
         await Promise.all([
+          AiUsageRecord.deleteMany({ userId: { $in: userIds } }),
+          MaterialVisualOccurrence.deleteMany({ userId: { $in: userIds } }),
+          MaterialVisualAsset.deleteMany({ userId: { $in: userIds } }),
           ConceptRelationship.deleteMany({ userId: { $in: userIds } }),
           Concept.deleteMany({ userId: { $in: userIds } }),
           Subtopic.deleteMany({ userId: { $in: userIds } }),

@@ -10,19 +10,27 @@ import {
   getDatabaseStatus,
 } from '../src/config/database.js';
 import { env } from '../src/config/env.js';
+import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { Material } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
+import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
 import { User } from '../src/models/user.model.js';
+import { GeminiClient } from '../src/services/ai/geminiClient.js';
+import { ModelRouter } from '../src/services/ai/modelRouter.js';
 import { materialStorage } from '../src/services/storage/localFileStorage.service.js';
+import { visualAssetStorage } from '../src/services/storage/localVisualAssetStorage.service.js';
 import {
   ContentStructuringService,
   StructuringConfirmationRequiredError,
   StructuringFailureOutcomeError,
 } from '../src/services/structuring/contentStructuring.service.js';
+import { GeminiStructuringProvider } from '../src/services/structuring/geminiStructuringProvider.js';
+import { UnconfiguredStructuringProvider } from '../src/services/structuring/unconfiguredStructuringProvider.js';
 import { logger } from '../src/utils/logger.js';
 import { DeterministicStructuringProvider } from './helpers/deterministicStructuringProvider.js';
 import { buildSimplePdf } from './helpers/pdfFixture.js';
@@ -136,6 +144,7 @@ describe('Materials content structuring real-MongoDB integration', () => {
       Subtopic.syncIndexes(),
       Concept.syncIndexes(),
       ConceptRelationship.syncIndexes(),
+      AiUsageRecord.syncIndexes(),
     ]);
   });
 
@@ -160,7 +169,16 @@ describe('Materials content structuring real-MongoDB integration', () => {
         for (const mat of mats) {
           await materialStorage.delete(mat.storageKey).catch(() => {});
         }
+        const visuals = await MaterialVisualAsset.find({
+          userId: { $in: userIds },
+        }).select('storageKey');
+        await visualAssetStorage
+          .deleteMany(visuals.map((v) => v.storageKey))
+          .catch(() => {});
         await Promise.all([
+          AiUsageRecord.deleteMany({ userId: { $in: userIds } }),
+          MaterialVisualOccurrence.deleteMany({ userId: { $in: userIds } }),
+          MaterialVisualAsset.deleteMany({ userId: { $in: userIds } }),
           ConceptRelationship.deleteMany({ userId: { $in: userIds } }),
           Concept.deleteMany({ userId: { $in: userIds } }),
           Subtopic.deleteMany({ userId: { $in: userIds } }),
@@ -178,14 +196,19 @@ describe('Materials content structuring real-MongoDB integration', () => {
   });
 
   it('returns 503 PROVIDER_NOT_CONFIGURED on POST /structure without configured provider and leaves material idle', async () => {
-    const owner = await registerUser(app, 'unconfigured');
+    const unconfiguredApp = createApp({
+      structuringService: new ContentStructuringService(
+        new UnconfiguredStructuringProvider(),
+      ),
+    });
+    const owner = await registerUser(unconfiguredApp, 'unconfigured');
     const { materialId } = await uploadAndExtractSampleMaterial(
-      app,
+      unconfiguredApp,
       owner.cookie,
       createdStorageKeys,
     );
 
-    const res = await request(app)
+    const res = await request(unconfiguredApp)
       .post(`/api/materials/${materialId}/structure`)
       .set('Origin', VALID_ORIGIN)
       .set('Cookie', owner.cookie);
@@ -196,7 +219,7 @@ describe('Materials content structuring real-MongoDB integration', () => {
       code: 'PROVIDER_NOT_CONFIGURED',
     });
 
-    const statusRes = await request(app)
+    const statusRes = await request(unconfiguredApp)
       .get(`/api/materials/${materialId}/structure/status`)
       .set('Cookie', owner.cookie);
     expect(statusRes.status).toBe(200);
@@ -495,5 +518,146 @@ describe('Materials content structuring real-MongoDB integration', () => {
         order: 99,
       }),
     ).rejects.toThrow(/duplicate key|E11000/i);
+  });
+
+  it('supports createApp() provider DI over HTTP, persists AiUsageRecord in MongoDB, enforces profiles, and cascades usage cleanup', async () => {
+    const mockGeminiClient = new GeminiClient({
+      apiKey: 'fake-key-for-integration-test',
+      sdkAdapterFactory: () => ({
+        countTokens: vi.fn().mockResolvedValue({ totalTokens: 640 }),
+        generateContent: vi.fn().mockResolvedValue({
+          text: JSON.stringify({
+            topics: [
+              {
+                slug: 'spaced-practice',
+                title: 'Spaced Practice',
+                summary: 'Distributing retrieval intervals over time.',
+                sourcePages: [{ pageNumber: 1, confidence: 'high' }],
+              },
+            ],
+            subtopics: [],
+            concepts: [
+              {
+                topicSlug: 'spaced-practice',
+                subtopicSlug: null,
+                slug: 'retrieval-spacing',
+                title: 'Retrieval Spacing',
+                explanation: 'Reviewing concepts after partial forgetting strengthens retention.',
+                keyPoints: ['Boosts consolidation'],
+                keyTerms: [],
+                sourcePages: [{ pageNumber: 2, confidence: 'high' }],
+              },
+            ],
+            relationships: [],
+          }),
+          usageMetadata: {
+            promptTokenCount: 950,
+            candidatesTokenCount: 220,
+            thoughtsTokenCount: 30,
+            cachedContentTokenCount: 0,
+            totalTokenCount: 1200,
+          },
+        }),
+      }),
+    });
+
+    const geminiProvider = new GeminiStructuringProvider(
+      mockGeminiClient,
+      new ModelRouter({
+        fastModelId: 'gemini-3.1-flash-lite',
+        standardModelId: 'gemini-3.8-flash',
+      }),
+    );
+    const diApp = createApp({
+      structuringService: new ContentStructuringService(geminiProvider),
+    });
+
+    const owner = await registerUser(diApp, 'gemini-di');
+    const other = await registerUser(diApp, 'gemini-di-other');
+    const { materialId } = await uploadAndExtractSampleMaterial(
+      diApp,
+      owner.cookie,
+      createdStorageKeys,
+    );
+
+    // Reject reserved visual_rich profile (403) and invalid profile (400) over HTTP
+    const reservedRes = await request(diApp)
+      .post(`/api/materials/${materialId}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', owner.cookie)
+      .send({ profile: 'visual_rich' });
+    expect(reservedRes.status).toBe(403);
+    expect(reservedRes.body.code).toBe('PROFILE_NOT_AVAILABLE');
+
+    const badProfileRes = await request(diApp)
+      .post(`/api/materials/${materialId}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', owner.cookie)
+      .send({ profile: 'invalid_tier' });
+    expect(badProfileRes.status).toBe(400);
+
+    // Trigger real HTTP POST /structure v1 through DI GeminiStructuringProvider (mocked SDK, zero live network call)
+    const okRes = await request(diApp)
+      .post(`/api/materials/${materialId}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', owner.cookie)
+      .send({ profile: 'economy' });
+
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.summary).toEqual({
+      version: 1,
+      topicCount: 1,
+      subtopicCount: 0,
+      conceptCount: 1,
+      relationshipCount: 0,
+    });
+
+    // Regeneration (v2) creates a distinct AiUsageRecord for generationVersion 2
+    const regenRes = await request(diApp)
+      .post(`/api/materials/${materialId}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', owner.cookie)
+      .send({ regenerate: true, profile: 'balanced' });
+    expect(regenRes.status).toBe(200);
+    expect(regenRes.body.summary.version).toBe(2);
+
+    const usageDocs = await AiUsageRecord.find({ materialId }).sort({
+      generationVersion: 1,
+    });
+    expect(usageDocs).toHaveLength(2);
+    expect(String(usageDocs[0].userId)).toBe(owner.userId);
+    expect(String(usageDocs[0].materialId)).toBe(materialId);
+    expect(usageDocs[0].generationVersion).toBe(1);
+    expect(usageDocs[0].profile).toBe('economy');
+    expect(usageDocs[0].modelId).toBe('gemini-3.1-flash-lite');
+    expect(usageDocs[0].inputTokens).toBe(950);
+    expect(usageDocs[0].outputTokens).toBe(220);
+    expect(usageDocs[0].thinkingTokens).toBe(30);
+    expect(usageDocs[0].outcome).toBe('succeeded');
+    expect(usageDocs[1].generationVersion).toBe(2);
+    expect(usageDocs[1].profile).toBe('balanced');
+    expect(usageDocs[1].outcome).toBe('succeeded');
+
+    // Ownership boundary: other user cannot structure or delete owner's material
+    const otherStructRes = await request(diApp)
+      .post(`/api/materials/${materialId}/structure`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', other.cookie)
+      .send({ regenerate: true });
+    const otherDelRes = await request(diApp)
+      .delete(`/api/materials/${materialId}`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', other.cookie);
+    expect(otherStructRes.status).toBe(404);
+    expect(otherDelRes.status).toBe(404);
+    expect(await AiUsageRecord.countDocuments({ materialId })).toBe(2);
+
+    // Owner DELETE cascades AiUsageRecord documents too
+    const delRes = await request(diApp)
+      .delete(`/api/materials/${materialId}`)
+      .set('Origin', VALID_ORIGIN)
+      .set('Cookie', owner.cookie);
+    expect(delRes.status).toBe(200);
+    expect(await AiUsageRecord.countDocuments({ materialId })).toBe(0);
   });
 });

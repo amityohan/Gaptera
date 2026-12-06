@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Types } from 'mongoose';
 import { env } from '../../config/env.js';
+import { resolveStructuringProfile } from '../../config/structuringProfiles.js';
 import {
   Concept,
   toPublicConcept,
@@ -47,7 +48,7 @@ import {
   validateSourcePageRefs,
   validateStructuredDraft,
 } from './structuring.validator.js';
-import { UnconfiguredStructuringProvider } from './unconfiguredStructuringProvider.js';
+import { createDefaultStructuringProvider } from './providerFactory.js';
 
 export interface StructuringLimits {
   maxPages: number;
@@ -59,6 +60,7 @@ export interface StructuringLimits {
 export interface StructureMaterialOptions {
   regenerate?: boolean;
   confirmOverwriteUserEdits?: boolean;
+  profile?: unknown;
 }
 
 export interface StructureMaterialResult {
@@ -218,7 +220,7 @@ async function deleteGenerationDocuments(
 
 export class ContentStructuringService {
   constructor(
-    private readonly provider: ContentStructuringProvider = new UnconfiguredStructuringProvider(),
+    private readonly provider: ContentStructuringProvider = createDefaultStructuringProvider(),
     private readonly limitsProvider: () => StructuringLimits = getConfiguredStructuringLimits,
   ) {}
 
@@ -261,6 +263,8 @@ export class ContentStructuringService {
     if (!existing) {
       throw new AppError(404, 'Material not found');
     }
+
+    const profileConfig = resolveStructuringProfile(options.profile);
 
     if (existing.status !== 'ready') {
       throw new ContentStructuringError(
@@ -424,6 +428,9 @@ export class ContentStructuringService {
             pageNumber: page.pageNumber,
             text: page.text,
           })),
+          userId,
+          generationVersion: reservedVersion,
+          profile: profileConfig,
         }),
         limits.timeoutMs,
       );
