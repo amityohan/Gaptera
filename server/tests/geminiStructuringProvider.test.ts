@@ -10,8 +10,11 @@ import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
+import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
+import { MaterialBudgetGuard } from '../src/services/ai/budgetGuard.service.js';
 import {
   GeminiClient,
   type GeminiSdkAdapter,
@@ -19,6 +22,8 @@ import {
 import { ModelRouter } from '../src/services/ai/modelRouter.js';
 import { ContentStructuringService } from '../src/services/structuring/contentStructuring.service.js';
 import { GeminiStructuringProvider } from '../src/services/structuring/geminiStructuringProvider.js';
+import { StageCacheService } from '../src/services/structuring/stageCache.service.js';
+import { StructuringStageCache } from '../src/models/structuringStageCache.model.js';
 import { signAuthToken } from '../src/utils/jwt.js';
 import { logger } from '../src/utils/logger.js';
 import { DeterministicStructuringProvider } from './helpers/deterministicStructuringProvider.js';
@@ -27,6 +32,12 @@ const USER_A_ID = '507f1f77bcf86cd799439011';
 const MATERIAL_ID = '507f1f77bcf86cd799439099';
 const PAGE_1_ID = new Types.ObjectId('507f1f77bcf86cd799439301');
 const VALID_ORIGIN = 'http://localhost:5173';
+
+const IN_MEMORY_BUDGET_GUARD = (
+  _input: unknown,
+  profile: ReturnType<typeof resolveStructuringProfile>,
+  asOf: Date,
+) => new MaterialBudgetGuard(profile, asOf);
 
 function makeAuthCookie(userId: string): string {
   return `${env.authCookieName}=${signAuthToken(userId)}`;
@@ -71,6 +82,11 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
   beforeEach(() => {
     vi.spyOn(databaseConfig, 'getDatabaseStatus').mockReturnValue(1);
     vi.spyOn(logger, 'error').mockImplementation(() => {});
+    vi.spyOn(MaterialVisualAsset, 'find').mockResolvedValue([] as never);
+    vi.spyOn(VisualInterpretation, 'deleteMany').mockResolvedValue({
+      acknowledged: true,
+      deletedCount: 0,
+    } as never);
   });
 
   afterEach(() => {
@@ -104,6 +120,15 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
             },
           ],
           relationships: [],
+          visualReferences: [
+            {
+              pageNumber: 1,
+              label: 'Figure 1: Synaptic Strengthening Curve',
+              kind: 'diagram',
+              description: 'Text references Figure 1 illustrating LTP amplitude over time.',
+              conceptSlugs: ['long-term-potentiation'],
+            },
+          ],
         }),
         usageMetadata: {
           promptTokenCount: 1100,
@@ -128,6 +153,9 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
       client,
       router,
       () => new Date('2026-12-03T00:00:00.000Z'),
+      null,
+      {},
+      IN_MEMORY_BUDGET_GUARD,
     );
 
     const createUsageSpy = vi
@@ -146,10 +174,16 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
 
     expect(draft.topics).toHaveLength(1);
     expect(draft.concepts[0].slug).toBe('long-term-potentiation');
-    expect(adapter.countTokens).toHaveBeenCalledOnce();
+    expect(draft.visualReferences).toHaveLength(1);
+    expect(draft.pipelineMeta?.visualReferences).toHaveLength(1);
+    expect(adapter.countTokens).toHaveBeenCalled();
     expect(adapter.generateContent).toHaveBeenCalledOnce();
     expect(createUsageSpy).toHaveBeenCalledWith(
       expect.objectContaining({
+        stage: 'text_chunk_analysis',
+        chunkId: 'chunk-1',
+        cacheStatus: 'miss',
+        incompleteCoverage: false,
         modelId: 'gemini-3.1-flash-lite',
         profile: 'balanced',
         pricingVersion: '2026-12-v1',
@@ -159,6 +193,94 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
         outcome: 'succeeded',
         errorCode: null,
         actualBilledCostUsd: null,
+      }),
+    );
+  });
+
+  it('reuses valid stage-cache hits without calling Gemini or billing tokens/cost', async () => {
+    const adapter: GeminiSdkAdapter = {
+      countTokens: vi.fn().mockResolvedValue({ totalTokens: 400 }),
+      generateContent: vi.fn(),
+    };
+    const client = new GeminiClient({
+      apiKey: 'fake-key-for-unit-test',
+      sdkAdapterFactory: () => adapter,
+    });
+    const cache = new StageCacheService({
+      clock: () => new Date('2026-12-06T00:00:00.000Z'),
+    });
+
+    vi.spyOn(StructuringStageCache, 'findOne').mockResolvedValue({
+      _id: new Types.ObjectId(),
+      expiresAt: new Date('2026-12-20T00:00:00.000Z'),
+      payload: {
+        topics: [
+          {
+            slug: 'cached-topic',
+            title: 'Cached Topic',
+            summary: 'Loaded from cache',
+            sourcePages: [{ pageNumber: 1, confidence: 'high' }],
+          },
+        ],
+        subtopics: [],
+        concepts: [
+          {
+            topicSlug: 'cached-topic',
+            subtopicSlug: null,
+            slug: 'cached-concept',
+            title: 'Cached Concept',
+            explanation: 'Reused without calling Gemini.',
+            keyPoints: ['Zero billed tokens'],
+            keyTerms: [],
+            sourcePages: [{ pageNumber: 1, confidence: 'high' }],
+          },
+        ],
+        relationships: [],
+        visualReferences: [],
+      },
+    } as never);
+    vi.spyOn(StructuringStageCache, 'updateOne').mockResolvedValue({
+      acknowledged: true,
+      modifiedCount: 1,
+    } as never);
+    const createUsageSpy = vi
+      .spyOn(AiUsageRecord, 'create')
+      .mockResolvedValue({} as never);
+
+    const provider = new GeminiStructuringProvider(
+      client,
+      new ModelRouter({
+        fastModelId: 'gemini-3.1-flash-lite',
+        standardModelId: 'gemini-3.8-flash',
+      }),
+      () => new Date('2026-12-06T00:00:00.000Z'),
+      cache,
+      {},
+      IN_MEMORY_BUDGET_GUARD,
+    );
+
+    const draft = await provider.structurePages({
+      materialId: MATERIAL_ID,
+      userId: USER_A_ID,
+      generationVersion: 1,
+      originalFileName: 'cached.pdf',
+      pageCount: 1,
+      pages: [{ pageNumber: 1, text: 'Cached study material.' }],
+      profile: resolveStructuringProfile('balanced'),
+    });
+
+    expect(draft.topics[0].slug).toBe('cached-topic');
+    expect(draft.pipelineMeta?.cacheHits).toBe(1);
+    expect(draft.pipelineMeta?.cacheMisses).toBe(0);
+    expect(adapter.generateContent).not.toHaveBeenCalled();
+    expect(createUsageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cacheStatus: 'hit',
+        outcome: 'cache_hit',
+        inputTokens: 0,
+        outputTokens: 0,
+        estimatedCostUsd: 0,
+        actualBilledCostUsd: 0,
       }),
     );
   });
@@ -178,6 +300,10 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
         fastModelId: 'gemini-3.1-flash-lite',
         standardModelId: 'gemini-3.8-flash',
       }),
+      undefined,
+      null,
+      {},
+      IN_MEMORY_BUDGET_GUARD,
     );
     const createUsageSpy = vi
       .spyOn(AiUsageRecord, 'create')
@@ -233,6 +359,10 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
         fastModelId: 'gemini-3.1-flash-lite',
         standardModelId: 'gemini-3.8-flash',
       }),
+      undefined,
+      null,
+      {},
+      IN_MEMORY_BUDGET_GUARD,
     );
     const createUsageSpy = vi
       .spyOn(AiUsageRecord, 'create')
@@ -303,20 +433,47 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
     expect(unknownRes.status).toBe(400);
     expect(provider.calls).toHaveLength(0);
 
-    // 200 through injected DeterministicStructuringProvider
-    const spyStructure = vi.spyOn(injectedService, 'structureMaterial');
-    spyStructure.mockResolvedValueOnce({
+    // 202 Accepted through injected DeterministicStructuringProvider
+    const spyEnqueue = vi.spyOn(injectedService, 'enqueueStructuring');
+    spyEnqueue.mockResolvedValueOnce({
+      accepted: true,
+      skipped: false,
+      jobId: 'job-test-1',
+      generationVersion: 1,
       material: {
-        ...makeMaterialDoc({ structuringStatus: 'ready', activeStructuringVersion: 1 }),
+        ...makeMaterialDoc({ structuringStatus: 'structuring', nextStructuringVersion: 1 }),
         id: MATERIAL_ID,
       } as never,
-      skipped: false,
-      summary: {
-        version: 1,
-        topicCount: 2,
-        subtopicCount: 2,
-        conceptCount: 3,
-        relationshipCount: 2,
+      job: {
+        jobId: 'job-test-1',
+        materialId: MATERIAL_ID,
+        generationVersion: 1,
+        profile: 'economy',
+        regenerate: false,
+        status: 'queued',
+        stage: 'queued',
+        attemptCount: 0,
+        maxAttempts: 2,
+        startedAt: null,
+        completedAt: null,
+        errorCode: null,
+        errorMessage: null,
+        totalPages: 1,
+        totalChunks: 0,
+        completedChunks: 0,
+        cacheHits: 0,
+        cacheMisses: 0,
+        incompleteCoverage: false,
+        coveredPageNumbers: [],
+        uncoveredPageNumbers: [],
+        coverageReason: null,
+        visualReferenceCount: 0,
+        visualCandidatesTotal: 0,
+        visualsAnalyzed: 0,
+        visualsSkippedBudget: 0,
+        visualCoverageIncomplete: false,
+        createdAt: '2026-12-06T00:00:00.000Z',
+        updatedAt: '2026-12-06T00:00:00.000Z',
       },
     });
     const okRes = await request(app)
@@ -324,8 +481,9 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
       .set('Origin', VALID_ORIGIN)
       .set('Cookie', makeAuthCookie(USER_A_ID))
       .send({ profile: 'economy' });
-    expect(okRes.status).toBe(200);
-    expect(spyStructure).toHaveBeenCalledWith(USER_A_ID, MATERIAL_ID, {
+    expect(okRes.status).toBe(202);
+    expect(okRes.body.accepted).toBe(true);
+    expect(spyEnqueue).toHaveBeenCalledWith(USER_A_ID, MATERIAL_ID, {
       regenerate: undefined,
       confirmOverwriteUserEdits: undefined,
       profile: 'economy',
@@ -371,14 +529,16 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
         fastModelId: 'gemini-3.1-flash-lite',
         standardModelId: 'gemini-3.8-flash',
       }),
+      undefined,
+      null,
+      {},
+      IN_MEMORY_BUDGET_GUARD,
     );
     const createUsageSpy = vi
       .spyOn(AiUsageRecord, 'create')
       .mockResolvedValue({} as never);
 
-    const app = createApp({
-      structuringService: new ContentStructuringService(provider),
-    });
+    const service = new ContentStructuringService(provider);
 
     vi.spyOn(Material, 'findOne').mockResolvedValue(makeMaterialDoc());
     vi.spyOn(Material, 'findOneAndUpdate')
@@ -424,23 +584,19 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
       deletedCount: 0,
     });
 
-    const authFailRes = await request(app)
-      .post(`/api/materials/${MATERIAL_ID}/structure`)
-      .set('Origin', VALID_ORIGIN)
-      .set('Cookie', makeAuthCookie(USER_A_ID))
-      .send({ profile: 'economy' });
-    expect(authFailRes.status).toBe(503);
-    expect(authFailRes.body.code).toBe('PROVIDER_AUTH_FAILED');
-    expect(JSON.stringify(authFailRes.body)).not.toContain(fakeSecretKey);
-    expect(JSON.stringify(authFailRes.body)).not.toContain(sensitiveUpstreamPayload);
+    await expect(
+      service.structureMaterial(USER_A_ID, MATERIAL_ID, { profile: 'economy' }),
+    ).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'PROVIDER_AUTH_FAILED',
+    });
 
-    const malformedRes = await request(app)
-      .post(`/api/materials/${MATERIAL_ID}/structure`)
-      .set('Origin', VALID_ORIGIN)
-      .set('Cookie', makeAuthCookie(USER_A_ID))
-      .send({ profile: 'balanced' });
-    expect(malformedRes.status).toBe(422);
-    expect(malformedRes.body.code).toBe('INVALID_STRUCTURED_OUTPUT');
+    await expect(
+      service.structureMaterial(USER_A_ID, MATERIAL_ID, { profile: 'balanced' }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'INVALID_STRUCTURED_OUTPUT',
+    });
 
     // Verify both failed attempts recorded AiUsageRecord with correct user/material/version/outcome
     expect(createUsageSpy).toHaveBeenCalledTimes(2);
@@ -464,5 +620,44 @@ describe('GeminiStructuringProvider & createApp() DI composition', () => {
       .join('\n');
     expect(serializedLogs).not.toContain(fakeSecretKey);
     expect(serializedLogs).not.toContain(sensitiveUpstreamPayload);
+  });
+
+  it('fails closed before AI dispatch when default durable budget ledger cannot connect to MongoDB', async () => {
+    vi.spyOn(databaseConfig, 'getDatabaseStatus').mockReturnValue(0);
+
+    const adapter: GeminiSdkAdapter = {
+      countTokens: vi.fn().mockResolvedValue({ totalTokens: 400 }),
+      generateContent: vi.fn(),
+    };
+    const client = new GeminiClient({
+      apiKey: 'fake-key-for-unit-test',
+      sdkAdapterFactory: () => adapter,
+    });
+    const provider = new GeminiStructuringProvider(
+      client,
+      new ModelRouter({
+        fastModelId: 'gemini-3.1-flash-lite',
+        standardModelId: 'gemini-3.8-flash',
+      }),
+      undefined,
+      null,
+    );
+
+    await expect(
+      provider.structurePages({
+        materialId: MATERIAL_ID,
+        userId: USER_A_ID,
+        generationVersion: 1,
+        originalFileName: 'disconnected.pdf',
+        pageCount: 1,
+        pages: [{ pageNumber: 1, text: 'Some study notes.' }],
+        profile: resolveStructuringProfile('economy'),
+      }),
+    ).rejects.toMatchObject({
+      code: 'STRUCTURING_FAILED',
+      statusCode: 503,
+    });
+
+    expect(adapter.generateContent).not.toHaveBeenCalled();
   });
 });

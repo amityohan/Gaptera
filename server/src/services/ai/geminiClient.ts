@@ -1,25 +1,30 @@
 import {
   ApiError,
   GoogleGenAI,
+  MediaResolution,
   ThinkingLevel,
   type GenerateContentConfig,
   type GenerateContentResponse,
+  type Part,
   type Schema,
 } from '@google/genai';
 import { env } from '../../config/env.js';
 import type { ThinkingLevelSetting } from '../../config/structuringProfiles.js';
+import type { VisualResolutionTier } from '../../models/visualInterpretation.model.js';
 import { ContentStructuringError } from '../structuring/structuring.types.js';
 import type { RawGeminiUsageMetadata } from './budgetGuard.service.js';
+
+export type GeminiContentInput = string | Part[];
 
 export interface GeminiSdkAdapter {
   countTokens(params: {
     model: string;
-    contents: string;
+    contents: GeminiContentInput;
     config?: { abortSignal?: AbortSignal };
   }): Promise<{ totalTokens?: number }>;
   generateContent(params: {
     model: string;
-    contents: string;
+    contents: GeminiContentInput;
     config?: GenerateContentConfig;
   }): Promise<Pick<GenerateContentResponse, 'text' | 'usageMetadata'>>;
 }
@@ -34,12 +39,14 @@ export interface GeminiClientOptions {
 
 export interface GenerateStructuredJsonRequest {
   modelId: string;
-  contents: string;
+  contents: GeminiContentInput;
   systemInstruction: string;
   responseSchema: Schema;
   maxOutputTokens: number;
   thinkingLevel: ThinkingLevelSetting;
+  mediaResolution?: VisualResolutionTier;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface GenerateStructuredJsonResponse {
@@ -78,6 +85,17 @@ function mapThinkingLevel(level: ThinkingLevelSetting): ThinkingLevel {
       return ThinkingLevel.MEDIUM;
     case 'high':
       return ThinkingLevel.HIGH;
+  }
+}
+
+function mapMediaResolution(tier: VisualResolutionTier): MediaResolution {
+  switch (tier) {
+    case 'low':
+      return MediaResolution.MEDIA_RESOLUTION_LOW;
+    case 'medium':
+      return MediaResolution.MEDIA_RESOLUTION_MEDIUM;
+    case 'high':
+      return MediaResolution.MEDIA_RESOLUTION_HIGH;
   }
 }
 
@@ -346,10 +364,24 @@ export class GeminiClient {
   private async runWithTimeout<T>(
     timeoutMs: number,
     fn: (signal: AbortSignal) => Promise<T>,
+    externalSignal?: AbortSignal,
   ): Promise<T> {
+    if (externalSignal?.aborted) {
+      throw new GeminiRequestError(
+        'STRUCTURING_FAILED',
+        503,
+        'Structuring request was cancelled during shutdown',
+        { mayHaveDispatched: false },
+      );
+    }
+
     const controller = new AbortController();
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const onExternalAbort = () => {
+      controller.abort();
+    };
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -369,9 +401,18 @@ export class GeminiClient {
 
       return await Promise.race([fn(controller.signal), timeoutPromise]);
     } catch (error) {
+      if (externalSignal?.aborted && !timedOut) {
+        throw new GeminiRequestError(
+          'STRUCTURING_FAILED',
+          503,
+          'Structuring request was cancelled during shutdown',
+          { mayHaveDispatched: true },
+        );
+      }
       const { mapped } = classifyGeminiError(error, timedOut);
       throw mapped;
     } finally {
+      externalSignal?.removeEventListener('abort', onExternalAbort);
       if (timer !== undefined) {
         clearTimeout(timer);
       }
@@ -380,32 +421,53 @@ export class GeminiClient {
 
   async countTokens(params: {
     modelId: string;
-    contents: string;
+    contents: GeminiContentInput;
     systemInstruction?: string;
     timeoutMs?: number;
+    signal?: AbortSignal;
   }): Promise<number> {
     const adapter = this.getAdapterOrThrow();
     const timeoutMs = params.timeoutMs ?? this.requestTimeoutMs;
-    const countableContents = params.systemInstruction
-      ? `${params.systemInstruction}\n\n${params.contents}`
-      : params.contents;
+    const countableContents: GeminiContentInput =
+      typeof params.contents === 'string'
+        ? params.systemInstruction
+          ? `${params.systemInstruction}\n\n${params.contents}`
+          : params.contents
+        : params.systemInstruction
+          ? [{ text: params.systemInstruction }, ...params.contents]
+          : params.contents;
 
     try {
-      const result = await this.runWithTimeout(timeoutMs, (abortSignal) =>
-        adapter.countTokens({
-          model: params.modelId,
-          contents: countableContents,
-          config: {
-            abortSignal,
-          },
-        }),
+      const result = await this.runWithTimeout(
+        timeoutMs,
+        (abortSignal) =>
+          adapter.countTokens({
+            model: params.modelId,
+            contents: countableContents,
+            config: {
+              abortSignal,
+            },
+          }),
+        params.signal,
       );
       if (
         typeof result.totalTokens !== 'number' ||
         !Number.isFinite(result.totalTokens) ||
         result.totalTokens < 0
       ) {
-        return Math.ceil(params.contents.length / 4);
+        if (typeof params.contents === 'string') {
+          return Math.ceil(params.contents.length / 4);
+        }
+        // Conservative multimodal fallback when token count is absent
+        return params.contents.reduce((sum, part) => {
+          if (typeof part.text === 'string') {
+            return sum + Math.ceil(part.text.length / 4);
+          }
+          if (part.inlineData) {
+            return sum + 1024;
+          }
+          return sum;
+        }, 0);
       }
       return Math.floor(result.totalTokens);
     } catch (error) {
@@ -422,9 +484,22 @@ export class GeminiClient {
     const startedAt = Date.now();
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      if (request.signal?.aborted) {
+        throw new GeminiRequestError(
+          'STRUCTURING_FAILED',
+          503,
+          'Structuring request was cancelled during shutdown',
+          { mayHaveDispatched: false },
+        );
+      }
+
       let timedOut = false;
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
+      const onExternalAbort = () => {
+        controller.abort();
+      };
+      request.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
@@ -454,6 +529,9 @@ export class GeminiClient {
               thinkingConfig: {
                 thinkingLevel: mapThinkingLevel(request.thinkingLevel),
               },
+              ...(request.mediaResolution
+                ? { mediaResolution: mapMediaResolution(request.mediaResolution) }
+                : {}),
               abortSignal: controller.signal,
             },
           }),
@@ -478,12 +556,21 @@ export class GeminiClient {
           durationMs: Math.max(0, Date.now() - startedAt),
         };
       } catch (error) {
+        if (request.signal?.aborted && !timedOut) {
+          throw new GeminiRequestError(
+            'STRUCTURING_FAILED',
+            503,
+            'Structuring request was cancelled during shutdown',
+            { mayHaveDispatched: true },
+          );
+        }
         if (error instanceof GeminiRequestError && error.code === 'INVALID_STRUCTURED_OUTPUT') {
           throw error;
         }
 
         const { mapped, retryable } = classifyGeminiError(error, timedOut);
-        const canRetry = retryable && attempt < this.maxRetries;
+        const canRetry =
+          retryable && attempt < this.maxRetries && !request.signal?.aborted;
 
         if (!canRetry) {
           throw mapped;
@@ -493,6 +580,7 @@ export class GeminiClient {
         const jitter = Math.floor(Math.random() * 150);
         await this.sleep(baseDelay + jitter);
       } finally {
+        request.signal?.removeEventListener('abort', onExternalAbort);
         if (timer !== undefined) {
           clearTimeout(timer);
         }

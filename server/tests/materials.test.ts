@@ -8,12 +8,15 @@ import { env } from '../src/config/env.js';
 import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
+import { GenerationBudgetLedger } from '../src/models/generationBudgetLedger.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialStructuringJob } from '../src/models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
+import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
 import { PdfExtractionError } from '../src/services/extraction/extraction.types.js';
 import { pdfExtractionService } from '../src/services/extraction/pdfExtraction.service.js';
 import {
@@ -82,6 +85,9 @@ function mockChildCollectionDeletes() {
     deleteVisualStorageSpy: vi
       .spyOn(visualAssetStorage, 'deleteMany')
       .mockResolvedValue(undefined),
+    deleteVisualInterpretationsSpy: vi
+      .spyOn(VisualInterpretation, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteVisualOccurrencesSpy: vi
       .spyOn(MaterialVisualOccurrence, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
@@ -90,6 +96,12 @@ function mockChildCollectionDeletes() {
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteUsageSpy: vi
       .spyOn(AiUsageRecord, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteBudgetLedgersSpy: vi
+      .spyOn(GenerationBudgetLedger, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteStructuringJobsSpy: vi
+      .spyOn(MaterialStructuringJob, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteRelationshipsSpy: vi
       .spyOn(ConceptRelationship, 'deleteMany')
@@ -301,6 +313,7 @@ describe('Material API (/api/materials)', () => {
         .spyOn(materialStorage, 'delete')
         .mockResolvedValue(undefined);
       const {
+        deleteStructuringJobsSpy,
         deleteVisualOccurrencesSpy,
         deleteVisualsSpy,
         deleteRelationshipsSpy,
@@ -340,6 +353,7 @@ describe('Material API (/api/materials)', () => {
         materialId: MATERIAL_ID,
         userId: USER_A_ID,
       };
+      expect(deleteStructuringJobsSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteVisualOccurrencesSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteVisualsSpy).toHaveBeenCalledWith(scopeFilter);
       expect(deleteRelationshipsSpy).toHaveBeenCalledWith(scopeFilter);
@@ -609,6 +623,18 @@ describe('Material API (/api/materials)', () => {
         callOrder.push('usage');
         return { acknowledged: true, deletedCount: 1 };
       }) as never);
+      vi.spyOn(GenerationBudgetLedger, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('budget-ledgers');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
+      vi.spyOn(MaterialStructuringJob, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('structuring-jobs');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
+      vi.spyOn(VisualInterpretation, 'deleteMany').mockImplementation((async () => {
+        callOrder.push('visual-interpretations');
+        return { acknowledged: true, deletedCount: 1 };
+      }) as never);
       vi.spyOn(MaterialVisualOccurrence, 'deleteMany').mockImplementation((async () => {
         callOrder.push('visual-occurrences');
         return { acknowledged: true, deletedCount: 2 };
@@ -668,6 +694,9 @@ describe('Material API (/api/materials)', () => {
         'storage',
         'visual-storage',
         'usage',
+        'budget-ledgers',
+        'structuring-jobs',
+        'visual-interpretations',
         'visual-occurrences',
         'visuals',
         'relationships',

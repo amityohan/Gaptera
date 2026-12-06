@@ -23,6 +23,24 @@ export interface IConceptKeyTerm {
   definition: string;
 }
 
+export interface IConceptVisualContext {
+  materialVisualAssetId: Types.ObjectId;
+  occurrenceId: Types.ObjectId;
+  title: string;
+  visualType: string;
+  takeaway: string;
+  pageNumbers: number[];
+}
+
+export interface PublicConceptVisualContext {
+  materialVisualAssetId: string;
+  occurrenceId: string;
+  title: string;
+  visualType: string;
+  takeaway: string;
+  pageNumbers: number[];
+}
+
 export interface IConcept {
   materialId: Types.ObjectId;
   topicId: Types.ObjectId;
@@ -38,6 +56,7 @@ export interface IConcept {
   sourcePages: ISourcePageRef[];
   pageRange: IPageRange | null;
   attributionStatus: ConceptAttributionStatus;
+  visualContext?: IConceptVisualContext[];
   isUserEdited: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -58,6 +77,7 @@ export interface PublicConcept {
   sourcePages: PublicSourcePageRef[];
   pageRange: IPageRange | null;
   attributionStatus: ConceptAttributionStatus;
+  visualContext: PublicConceptVisualContext[];
   isUserEdited: boolean;
   createdAt: string;
   updatedAt: string;
@@ -81,6 +101,26 @@ const keyTermSchema = new Schema<IConceptKeyTerm>(
   {
     _id: false,
   },
+);
+
+const conceptVisualContextSchema = new Schema<IConceptVisualContext>(
+  {
+    materialVisualAssetId: {
+      type: Schema.Types.ObjectId,
+      ref: 'MaterialVisualAsset',
+      required: true,
+    },
+    occurrenceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'MaterialVisualOccurrence',
+      required: true,
+    },
+    title: { type: String, required: true, trim: true, maxlength: 250 },
+    visualType: { type: String, required: true, trim: true, maxlength: 60 },
+    takeaway: { type: String, default: '', trim: true, maxlength: 1000 },
+    pageNumbers: { type: [Number], default: [] },
+  },
+  { _id: false },
 );
 
 const conceptSchema = new Schema<IConcept>(
@@ -156,6 +196,10 @@ const conceptSchema = new Schema<IConcept>(
       default: 'grounded',
       required: true,
     },
+    visualContext: {
+      type: [conceptVisualContextSchema],
+      default: [],
+    },
     isUserEdited: {
       type: Boolean,
       default: false,
@@ -205,6 +249,14 @@ export function toPublicConcept(
         }
       : null,
     attributionStatus: concept.attributionStatus,
+    visualContext: (concept.visualContext ?? []).map((ctx) => ({
+      materialVisualAssetId: String(ctx.materialVisualAssetId),
+      occurrenceId: String(ctx.occurrenceId),
+      title: ctx.title,
+      visualType: ctx.visualType,
+      takeaway: ctx.takeaway,
+      pageNumbers: [...(ctx.pageNumbers ?? [])],
+    })),
     isUserEdited: concept.isUserEdited,
     createdAt: concept.createdAt.toISOString(),
     updatedAt: concept.updatedAt.toISOString(),

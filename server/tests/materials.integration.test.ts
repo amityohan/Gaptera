@@ -13,6 +13,7 @@ import { env } from '../src/config/env.js';
 import { AiUsageRecord } from '../src/models/aiUsageRecord.model.js';
 import { Material } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialStructuringJob } from '../src/models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { Topic } from '../src/models/topic.model.js';
@@ -143,6 +144,7 @@ describe('Materials real-MongoDB and local storage integration', () => {
           .catch(() => {});
         await Promise.all([
           AiUsageRecord.deleteMany({ userId: { $in: userIds } }),
+          MaterialStructuringJob.deleteMany({ userId: { $in: userIds } }),
           MaterialVisualOccurrence.deleteMany({ userId: { $in: userIds } }),
           MaterialVisualAsset.deleteMany({ userId: { $in: userIds } }),
           ConceptRelationship.deleteMany({ userId: { $in: userIds } }),

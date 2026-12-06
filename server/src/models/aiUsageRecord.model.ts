@@ -10,7 +10,10 @@ export type AiUsageOutcome =
   | 'succeeded'
   | 'failed'
   | 'timeout_uncertain'
-  | 'budget_rejected';
+  | 'budget_rejected'
+  | 'cache_hit';
+
+export type AiUsageCacheStatus = 'hit' | 'miss' | 'bypass';
 
 export interface IModalityTokenCount {
   modality: string;
@@ -22,10 +25,13 @@ export interface IAiUsageRecord {
   materialId: Types.ObjectId;
   generationVersion: number;
   stage: string;
+  chunkId: string | null;
   provider: string;
   modelId: string;
   profile: AvailableStructuringProfile;
   pricingVersion: string;
+  cacheStatus: AiUsageCacheStatus;
+  incompleteCoverage: boolean;
   inputTokens: number;
   outputTokens: number;
   thinkingTokens: number;
@@ -47,10 +53,13 @@ export interface PublicAiUsageRecord {
   materialId: string;
   generationVersion: number;
   stage: string;
+  chunkId: string | null;
   provider: string;
   modelId: string;
   profile: AvailableStructuringProfile;
   pricingVersion: string;
+  cacheStatus: AiUsageCacheStatus;
+  incompleteCoverage: boolean;
   inputTokens: number;
   outputTokens: number;
   thinkingTokens: number;
@@ -104,6 +113,11 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
       required: true,
       trim: true,
     },
+    chunkId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     provider: {
       type: String,
       required: true,
@@ -124,6 +138,17 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
       type: String,
       required: true,
       trim: true,
+    },
+    cacheStatus: {
+      type: String,
+      enum: ['hit', 'miss', 'bypass'],
+      default: 'miss',
+      required: true,
+    },
+    incompleteCoverage: {
+      type: Boolean,
+      default: false,
+      required: true,
     },
     inputTokens: {
       type: Number,
@@ -178,7 +203,13 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
     },
     outcome: {
       type: String,
-      enum: ['succeeded', 'failed', 'timeout_uncertain', 'budget_rejected'],
+      enum: [
+        'succeeded',
+        'failed',
+        'timeout_uncertain',
+        'budget_rejected',
+        'cache_hit',
+      ],
       required: true,
     },
     errorCode: {
@@ -213,10 +244,13 @@ export function toPublicAiUsageRecord(
     materialId: String(record.materialId),
     generationVersion: record.generationVersion,
     stage: record.stage,
+    chunkId: record.chunkId ?? null,
     provider: record.provider,
     modelId: record.modelId,
     profile: record.profile,
     pricingVersion: record.pricingVersion,
+    cacheStatus: record.cacheStatus ?? 'miss',
+    incompleteCoverage: Boolean(record.incompleteCoverage),
     inputTokens: record.inputTokens,
     outputTokens: record.outputTokens,
     thinkingTokens: record.thinkingTokens,

@@ -16,6 +16,7 @@ import { Concept } from '../src/models/concept.model.js';
 import { ConceptRelationship } from '../src/models/conceptRelationship.model.js';
 import { Material } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialStructuringJob } from '../src/models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import {
   MaterialVisualOccurrence,
@@ -171,6 +172,7 @@ describe('Materials visual extraction & storage real-MongoDB integration', () =>
 
         await Promise.all([
           AiUsageRecord.deleteMany({ userId: { $in: userIds } }),
+          MaterialStructuringJob.deleteMany({ userId: { $in: userIds } }),
           MaterialVisualOccurrence.deleteMany({ userId: { $in: userIds } }),
           MaterialVisualAsset.deleteMany({ userId: { $in: userIds } }),
           ConceptRelationship.deleteMany({ userId: { $in: userIds } }),

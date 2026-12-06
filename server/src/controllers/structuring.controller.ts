@@ -60,12 +60,12 @@ export function createStructuringController(
       const profile = body.profile;
 
       try {
-        const result = await service.structureMaterial(userId, materialId, {
+        const result = await service.enqueueStructuring(userId, materialId, {
           regenerate,
           confirmOverwriteUserEdits,
           profile,
         });
-        res.status(200).json(result);
+        res.status(result.skipped ? 200 : 202).json(result);
       } catch (error) {
         if (error instanceof StructuringConfirmationRequiredError) {
           res.status(error.statusCode).json({

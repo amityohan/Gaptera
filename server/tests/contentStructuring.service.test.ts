@@ -11,8 +11,10 @@ import {
 } from '../src/models/conceptRelationship.model.js';
 import { Material, type IMaterial } from '../src/models/material.model.js';
 import { MaterialPage } from '../src/models/materialPage.model.js';
+import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js';
 import { Subtopic, type ISubtopic } from '../src/models/subtopic.model.js';
 import { Topic, type ITopic } from '../src/models/topic.model.js';
+import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
 import {
   ContentStructuringService,
   StructuringConfirmationRequiredError,
@@ -106,6 +108,14 @@ describe('ContentStructuringService & structuring routes', () => {
   beforeEach(() => {
     vi.spyOn(databaseConfig, 'getDatabaseStatus').mockReturnValue(1);
     vi.spyOn(logger, 'error').mockImplementation(() => {});
+    vi.spyOn(MaterialVisualAsset, 'find').mockResolvedValue([] as never);
+    vi.spyOn(VisualInterpretation, 'find').mockReturnValue({
+      sort: vi.fn().mockResolvedValue([]),
+    } as never);
+    vi.spyOn(VisualInterpretation, 'deleteMany').mockResolvedValue({
+      acknowledged: true,
+      deletedCount: 0,
+    } as never);
   });
 
   afterEach(() => {
@@ -692,7 +702,7 @@ describe('ContentStructuringService & structuring routes', () => {
       });
 
       // 5. 409 CONFIRMATION_REQUIRED structured response
-      vi.spyOn(contentStructuringService, 'structureMaterial').mockRejectedValueOnce(
+      vi.spyOn(contentStructuringService, 'enqueueStructuring').mockRejectedValueOnce(
         new StructuringConfirmationRequiredError(
           2,
           makeMaterialDoc({ structuringStatus: 'ready', activeStructuringVersion: 1 }) as never,
@@ -711,7 +721,7 @@ describe('ContentStructuringService & structuring routes', () => {
       });
 
       // 6. 422 StructuringFailureOutcomeError structured response
-      vi.spyOn(contentStructuringService, 'structureMaterial').mockRejectedValueOnce(
+      vi.spyOn(contentStructuringService, 'enqueueStructuring').mockRejectedValueOnce(
         new StructuringFailureOutcomeError(
           'INVALID_STRUCTURED_OUTPUT',
           422,

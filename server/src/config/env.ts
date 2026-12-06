@@ -29,12 +29,23 @@ const DEFAULT_GEMINI_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_GEMINI_MAX_RETRIES = 2;
 const DEFAULT_STRUCTURING_MAX_COST_USD_ECONOMY = 0.06;
 const DEFAULT_STRUCTURING_MAX_COST_USD_BALANCED = 0.25;
+const DEFAULT_STRUCTURING_WORKER_CONCURRENCY = 2;
+const DEFAULT_STRUCTURING_WORKER_POLL_MS = 2_000;
+const DEFAULT_STRUCTURING_MAX_JOB_ATTEMPTS = 2;
+const DEFAULT_STRUCTURING_CHUNK_MAX_TOKENS = 6_000;
+const DEFAULT_STRUCTURING_CHUNK_OVERLAP_TOKENS = 250;
+const DEFAULT_STRUCTURING_MAX_CHUNKS_PER_MATERIAL = 20;
+const DEFAULT_STRUCTURING_PROMPT_SCHEMA_OVERHEAD_TOKENS = 650;
+const DEFAULT_STRUCTURING_CACHE_TTL_DAYS = 14;
+const DEFAULT_STRUCTURING_CACHE_MAX_ENTRIES = 5_000;
 const DEFAULT_MAX_VISUAL_EXTRACTION_PAGES = 50;
 const DEFAULT_MAX_VISUAL_ASSET_DIMENSION_PX = 2048;
 const DEFAULT_MAX_VISUAL_ASSET_BYTES = 5 * 1024 * 1024;
 const DEFAULT_MAX_MATERIAL_VISUAL_BYTES = 50 * 1024 * 1024;
 const DEFAULT_VISUAL_RENDER_DPI = 150;
 const DEFAULT_VISUAL_OUTPUT_FORMAT = 'png' as const;
+const DEFAULT_STRUCTURING_MAX_VISUALS_ECONOMY = 4;
+const DEFAULT_STRUCTURING_MAX_VISUALS_BALANCED = 12;
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === '') {
@@ -142,6 +153,60 @@ const structuringMaxCostUsdBalanced = parsePositiveFloat(
   process.env.STRUCTURING_MAX_COST_USD_BALANCED,
   DEFAULT_STRUCTURING_MAX_COST_USD_BALANCED,
 );
+const structuringWorkerConcurrency = Math.min(
+  8,
+  Math.max(
+    1,
+    parsePositiveInt(
+      process.env.STRUCTURING_WORKER_CONCURRENCY,
+      DEFAULT_STRUCTURING_WORKER_CONCURRENCY,
+    ),
+  ),
+);
+const structuringWorkerPollMs = Math.max(
+  100,
+  parsePositiveInt(
+    process.env.STRUCTURING_WORKER_POLL_MS,
+    DEFAULT_STRUCTURING_WORKER_POLL_MS,
+  ),
+);
+const structuringMaxJobAttempts = Math.min(
+  5,
+  Math.max(
+    1,
+    parsePositiveInt(
+      process.env.STRUCTURING_MAX_JOB_ATTEMPTS,
+      DEFAULT_STRUCTURING_MAX_JOB_ATTEMPTS,
+    ),
+  ),
+);
+const structuringChunkMaxTokens = Math.max(
+  1000,
+  parsePositiveInt(
+    process.env.STRUCTURING_CHUNK_MAX_TOKENS,
+    DEFAULT_STRUCTURING_CHUNK_MAX_TOKENS,
+  ),
+);
+const structuringChunkOverlapTokens = parseNonNegativeInt(
+  process.env.STRUCTURING_CHUNK_OVERLAP_TOKENS,
+  DEFAULT_STRUCTURING_CHUNK_OVERLAP_TOKENS,
+);
+const structuringMaxChunksPerMaterial = parsePositiveInt(
+  process.env.STRUCTURING_MAX_CHUNKS_PER_MATERIAL,
+  DEFAULT_STRUCTURING_MAX_CHUNKS_PER_MATERIAL,
+);
+const structuringPromptSchemaOverheadTokens = parseNonNegativeInt(
+  process.env.STRUCTURING_PROMPT_SCHEMA_OVERHEAD_TOKENS,
+  DEFAULT_STRUCTURING_PROMPT_SCHEMA_OVERHEAD_TOKENS,
+);
+const structuringCacheTtlDays = parsePositiveInt(
+  process.env.STRUCTURING_CACHE_TTL_DAYS,
+  DEFAULT_STRUCTURING_CACHE_TTL_DAYS,
+);
+const structuringCacheMaxEntries = parsePositiveInt(
+  process.env.STRUCTURING_CACHE_MAX_ENTRIES,
+  DEFAULT_STRUCTURING_CACHE_MAX_ENTRIES,
+);
 
 const materialsStorageDir = path.resolve(
   serverRoot,
@@ -182,6 +247,14 @@ const visualRenderDpi = Math.min(
 const visualOutputFormat = parseVisualOutputFormat(
   process.env.VISUAL_OUTPUT_FORMAT,
 );
+const structuringMaxVisualsEconomy = parseNonNegativeInt(
+  process.env.STRUCTURING_MAX_VISUALS_ECONOMY,
+  DEFAULT_STRUCTURING_MAX_VISUALS_ECONOMY,
+);
+const structuringMaxVisualsBalanced = parseNonNegativeInt(
+  process.env.STRUCTURING_MAX_VISUALS_BALANCED,
+  DEFAULT_STRUCTURING_MAX_VISUALS_BALANCED,
+);
 
 export const env = {
   port: Number.isNaN(parsedPort) ? 4000 : parsedPort,
@@ -213,10 +286,21 @@ export const env = {
   geminiMaxRetries,
   structuringMaxCostUsdEconomy,
   structuringMaxCostUsdBalanced,
+  structuringWorkerConcurrency,
+  structuringWorkerPollMs,
+  structuringMaxJobAttempts,
+  structuringChunkMaxTokens,
+  structuringChunkOverlapTokens,
+  structuringMaxChunksPerMaterial,
+  structuringPromptSchemaOverheadTokens,
+  structuringCacheTtlDays,
+  structuringCacheMaxEntries,
   maxVisualExtractionPages,
   maxVisualAssetDimensionPx,
   maxVisualAssetBytes,
   maxMaterialVisualBytes,
   visualRenderDpi,
   visualOutputFormat,
+  structuringMaxVisualsEconomy,
+  structuringMaxVisualsBalanced,
 };

@@ -7,10 +7,29 @@ import type {
 import type { ConceptRelationshipType } from '../../models/conceptRelationship.model.js';
 import type { MaterialStructuringErrorCode } from '../../models/material.model.js';
 import type {
+  IVisualReferenceCandidate,
+  StructuringJobStage,
+  VisualReferenceKind,
+} from '../../models/materialStructuringJob.model.js';
+import type {
+  INormalizedVisualBbox,
+  VisualAssetType,
+  VisualExtractionMethod,
+} from '../../models/materialVisualAsset.model.js';
+import type {
   IPageRange,
   ISourcePageRef,
   SourceConfidence,
 } from '../../models/sourcePageRef.schema.js';
+import type {
+  IVisualComponentRelationship,
+  VisualAnalysisStatus,
+  VisualClassification,
+  VisualInterpretationConfidence,
+  VisualInterpretationType,
+  VisualResolutionTier,
+} from '../../models/visualInterpretation.model.js';
+import type { VisualAssetMimeType } from '../storage/visualAssetStorage.interface.js';
 import { AppError } from '../../utils/appError.js';
 
 export interface RawSourcePageRef {
@@ -58,11 +77,129 @@ export interface RawRelationshipDraft {
   sourcePages?: RawSourcePageRef[];
 }
 
+export interface RawVisualReferenceDraft {
+  pageNumber: number;
+  label: string;
+  kind: VisualReferenceKind;
+  description?: string;
+  conceptSlugs?: string[];
+}
+
+export interface StructuringVisualOccurrenceInput {
+  id: string;
+  materialVisualAssetId: string;
+  pageNumber: number;
+  materialPageId?: string | null;
+  assetType: VisualAssetType;
+  bbox: INormalizedVisualBbox | null;
+  extractionMethod: VisualExtractionMethod;
+  nearbyCaption: string | null;
+}
+
+export interface StructuringVisualAssetInput {
+  id: string;
+  contentHash: string;
+  storageKey: string;
+  mimeType: VisualAssetMimeType;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  occurrences: StructuringVisualOccurrenceInput[];
+}
+
+export interface RawVisualInterpretationDraft {
+  materialVisualAssetId: string;
+  occurrenceIds: string[];
+  primaryOccurrenceId: string;
+  analysisStatus: VisualAnalysisStatus;
+  classification: VisualClassification;
+  resolutionTier: VisualResolutionTier | null;
+  title: string;
+  visualType: VisualInterpretationType;
+  visibleDescription: string;
+  inferredMeaning: string;
+  undeterminedAspects: string[];
+  labelsAndComponents: string[];
+  componentRelationships: IVisualComponentRelationship[];
+  educationalTakeaway: string;
+  confidence: VisualInterpretationConfidence;
+  relatedTopicSlugs: string[];
+  relatedConceptSlugs: string[];
+  sourcePages: RawSourcePageRef[];
+}
+
+export interface ValidatedConceptVisualContextDraft {
+  materialVisualAssetId: Types.ObjectId;
+  occurrenceId: Types.ObjectId;
+  title: string;
+  visualType: VisualInterpretationType;
+  takeaway: string;
+  pageNumbers: number[];
+}
+
+export interface ValidatedVisualInterpretationDraft {
+  materialVisualAssetId: Types.ObjectId;
+  occurrenceIds: Types.ObjectId[];
+  primaryOccurrenceId: Types.ObjectId;
+  analysisStatus: VisualAnalysisStatus;
+  classification: VisualClassification;
+  resolutionTier: VisualResolutionTier | null;
+  title: string;
+  visualType: VisualInterpretationType;
+  visibleDescription: string;
+  inferredMeaning: string;
+  undeterminedAspects: string[];
+  labelsAndComponents: string[];
+  componentRelationships: IVisualComponentRelationship[];
+  educationalTakeaway: string;
+  confidence: VisualInterpretationConfidence;
+  relatedTopicSlugs: string[];
+  relatedConceptSlugs: string[];
+  sourcePages: ISourcePageRef[];
+}
+
+export interface StructuringPipelineMeta {
+  totalPages: number;
+  totalChunks: number;
+  completedChunks: number;
+  cacheHits: number;
+  cacheMisses: number;
+  incompleteCoverage: boolean;
+  coveredPageNumbers: number[];
+  uncoveredPageNumbers: number[];
+  coverageReason: string | null;
+  visualReferences: IVisualReferenceCandidate[];
+  visualCandidatesTotal?: number;
+  visualsAnalyzed?: number;
+  visualsSkippedBudget?: number;
+  visualCoverageIncomplete?: boolean;
+}
+
+export interface StructuringProgressEvent {
+  stage: StructuringJobStage;
+  totalPages?: number;
+  totalChunks?: number;
+  completedChunks?: number;
+  cacheHits?: number;
+  cacheMisses?: number;
+  coveredPageNumbers?: number[];
+  uncoveredPageNumbers?: number[];
+  incompleteCoverage?: boolean;
+  coverageReason?: string | null;
+  visualCandidatesTotal?: number;
+  visualsAnalyzed?: number;
+  visualsSkippedBudget?: number;
+  visualCoverageIncomplete?: boolean;
+}
+
 export interface RawStructuredMaterialDraft {
   topics: RawTopicDraft[];
   subtopics?: RawSubtopicDraft[];
   concepts: RawConceptDraft[];
   relationships?: RawRelationshipDraft[];
+  visualReferences?: RawVisualReferenceDraft[];
+  visualInterpretations?: RawVisualInterpretationDraft[];
+  pipelineMeta?: StructuringPipelineMeta;
 }
 
 export interface ValidatedTopicDraft {
@@ -96,6 +233,7 @@ export interface ValidatedConceptDraft {
   sourcePages: ISourcePageRef[];
   pageRange: IPageRange | null;
   attributionStatus: ConceptAttributionStatus;
+  visualContext?: ValidatedConceptVisualContextDraft[];
 }
 
 export interface ValidatedRelationshipDraft {
@@ -112,6 +250,7 @@ export interface ValidatedStructuredDraft {
   subtopics: ValidatedSubtopicDraft[];
   concepts: ValidatedConceptDraft[];
   relationships: ValidatedRelationshipDraft[];
+  visualInterpretations?: ValidatedVisualInterpretationDraft[];
 }
 
 export interface ContentStructuringInput {
@@ -120,11 +259,15 @@ export interface ContentStructuringInput {
   pageCount: number;
   pages: Array<{
     pageNumber: number;
+    materialPageId?: string;
     text: string;
   }>;
+  visualAssets?: StructuringVisualAssetInput[];
   userId?: string;
   generationVersion?: number;
   profile?: StructuringProfileConfig;
+  signal?: AbortSignal;
+  onProgress?: (event: StructuringProgressEvent) => Promise<void> | void;
 }
 
 export interface ContentStructuringProvider {

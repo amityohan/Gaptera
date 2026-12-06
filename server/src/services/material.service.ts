@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { AiUsageRecord } from '../models/aiUsageRecord.model.js';
 import { Concept } from '../models/concept.model.js';
 import { ConceptRelationship } from '../models/conceptRelationship.model.js';
+import { GenerationBudgetLedger } from '../models/generationBudgetLedger.model.js';
 import {
   Material,
   toPublicMaterial,
@@ -11,10 +12,12 @@ import {
   type PublicMaterial,
 } from '../models/material.model.js';
 import { MaterialPage, toPublicMaterialPage, type PublicMaterialPage } from '../models/materialPage.model.js';
+import { MaterialStructuringJob } from '../models/materialStructuringJob.model.js';
 import { MaterialVisualAsset } from '../models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../models/materialVisualOccurrence.model.js';
 import { Subtopic } from '../models/subtopic.model.js';
 import { Topic } from '../models/topic.model.js';
+import { VisualInterpretation } from '../models/visualInterpretation.model.js';
 import { AppError } from '../utils/appError.js';
 import {
   hasPdfExtension,
@@ -164,6 +167,9 @@ export async function deleteUserMaterial(
     await visualStorage.deleteMany(visualKeys);
   }
   await AiUsageRecord.deleteMany({ materialId: material._id, userId });
+  await GenerationBudgetLedger.deleteMany({ materialId: material._id, userId });
+  await MaterialStructuringJob.deleteMany({ materialId: material._id, userId });
+  await VisualInterpretation.deleteMany({ materialId: material._id, userId });
   await MaterialVisualOccurrence.deleteMany({ materialId: material._id, userId });
   await MaterialVisualAsset.deleteMany({ materialId: material._id, userId });
   await ConceptRelationship.deleteMany({ materialId: material._id, userId });

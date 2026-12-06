@@ -93,6 +93,12 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
     );
     const aiUsageRecordsCollection =
       mongoose.connection.collection('ai_usage_records');
+    const structuringJobsCollection = mongoose.connection.collection(
+      'material_structuring_jobs',
+    );
+    const stageCacheCollection = mongoose.connection.collection(
+      'structuring_stage_cache',
+    );
     const visualOccurrencesCollection = mongoose.connection.collection(
       'material_visual_occurrences',
     );
@@ -142,6 +148,8 @@ export async function cleanupTestUsers(emails: string[]): Promise<void> {
 
       await Promise.all([
         aiUsageRecordsCollection.deleteMany({ userId: { $in: userIds } }),
+        structuringJobsCollection.deleteMany({ userId: { $in: userIds } }),
+        stageCacheCollection.deleteMany({ userId: { $in: userIds } }),
         visualOccurrencesCollection.deleteMany({ userId: { $in: userIds } }),
         visualAssetsCollection.deleteMany({ userId: { $in: userIds } }),
         conceptRelationshipsCollection.deleteMany({ userId: { $in: userIds } }),

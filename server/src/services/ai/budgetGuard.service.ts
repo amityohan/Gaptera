@@ -64,15 +64,184 @@ export interface BudgetSnapshot {
   totalCachedTokens: number;
 }
 
-function roundUsd(value: number): number {
+export interface BudgetGuard {
+  reserveAtomically(params: {
+    stage: string;
+    modelId: string;
+    countInputTokens: () => Promise<number>;
+    maxOutputTokens: number;
+    schemaOverheadTokens?: number;
+  }): Promise<BudgetReservation>;
+  reconcile(
+    reservation: BudgetReservation,
+    usageMetadata?: RawGeminiUsageMetadata,
+    actualBilledCostUsd?: number | null,
+  ): Promise<ReconciledUsageResult> | ReconciledUsageResult;
+  recordUncertainTimeout(
+    reservation: BudgetReservation,
+    outputRiskFraction?: number,
+  ): Promise<ReconciledUsageResult> | ReconciledUsageResult;
+  releasePreDispatch(reservation: BudgetReservation): Promise<void> | void;
+  getSnapshot(): Promise<BudgetSnapshot> | BudgetSnapshot;
+}
+
+export interface ComputedReservationAmounts {
+  rate: ModelPricingRate;
+  schemaOverheadTokens: number;
+  estimatedInputTokens: number;
+  maxOutputTokens: number;
+  estimatedInputCostUsd: number;
+  reservedOutputCostUsd: number;
+  totalReservedCostUsd: number;
+}
+
+export function roundUsd(value: number): number {
   return Math.round(value * 1e8) / 1e8;
 }
 
-function normalizeTokenCount(raw: number | undefined): number {
+export function normalizeTokenCount(raw: number | undefined): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
     return 0;
   }
   return Math.floor(raw);
+}
+
+export function computeReservationAmounts(
+  profile: StructuringProfileConfig,
+  asOf: Date,
+  params: {
+    modelId: string;
+    countedInputTokens: number;
+    maxOutputTokens: number;
+    schemaOverheadTokens?: number;
+  },
+): ComputedReservationAmounts {
+  const rate = resolveModelPricing(params.modelId, asOf);
+  const schemaOverheadTokens =
+    params.schemaOverheadTokens ?? DEFAULT_SCHEMA_OVERHEAD_ALLOWANCE_TOKENS;
+  const countedInputTokens = normalizeTokenCount(params.countedInputTokens);
+  const estimatedInputTokens =
+    countedInputTokens + Math.max(0, schemaOverheadTokens);
+  const maxOutputTokens = Math.min(
+    Math.max(1, Math.floor(params.maxOutputTokens)),
+    profile.maxOutputTokensPerCall,
+  );
+
+  const estimatedInputCostUsd = calculateTokenCostUsd(rate, {
+    inputTokens: estimatedInputTokens,
+    outputTokens: 0,
+  });
+  const reservedOutputCostUsd = calculateTokenCostUsd(rate, {
+    inputTokens: 0,
+    outputTokens: maxOutputTokens,
+  });
+  const totalReservedCostUsd = roundUsd(
+    estimatedInputCostUsd + reservedOutputCostUsd,
+  );
+
+  return {
+    rate,
+    schemaOverheadTokens,
+    estimatedInputTokens,
+    maxOutputTokens,
+    estimatedInputCostUsd,
+    reservedOutputCostUsd,
+    totalReservedCostUsd,
+  };
+}
+
+export function computeReconciledUsage(
+  reservation: BudgetReservation,
+  usageMetadata?: RawGeminiUsageMetadata,
+  actualBilledCostUsd: number | null = null,
+): ReconciledUsageResult {
+  const hasUsage = Boolean(usageMetadata);
+  const inputTokens = hasUsage
+    ? normalizeTokenCount(usageMetadata?.promptTokenCount)
+    : reservation.estimatedInputTokens;
+  const candidatesTokens = normalizeTokenCount(
+    usageMetadata?.candidatesTokenCount,
+  );
+  const thinkingTokens = normalizeTokenCount(
+    usageMetadata?.thoughtsTokenCount,
+  );
+  const cachedTokens = Math.min(
+    inputTokens,
+    normalizeTokenCount(usageMetadata?.cachedContentTokenCount),
+  );
+  const totalTokenCount = normalizeTokenCount(usageMetadata?.totalTokenCount);
+
+  // Avoid double-counting thinking tokens when SDK/API totalTokenCount shows
+  // candidatesTokenCount already subsumes thoughtsTokenCount.
+  const candidatesAlreadyIncludesThinking =
+    thinkingTokens > 0 &&
+    totalTokenCount > 0 &&
+    inputTokens + candidatesTokens === totalTokenCount;
+
+  const billableOutputTokens = candidatesAlreadyIncludesThinking
+    ? candidatesTokens
+    : candidatesTokens + thinkingTokens;
+
+  const modalityTokenBreakdown: IModalityTokenCount[] = (
+    usageMetadata?.promptTokensDetails ?? []
+  )
+    .filter(
+      (detail) =>
+        typeof detail?.modality === 'string' &&
+        detail.modality.trim().length > 0 &&
+        typeof detail.tokenCount === 'number' &&
+        detail.tokenCount >= 0,
+    )
+    .map((detail) => ({
+      modality: String(detail.modality).trim(),
+      tokenCount: Math.floor(detail.tokenCount!),
+    }));
+
+  const estimatedCostUsd = calculateTokenCostUsd(reservation.pricingRate, {
+    inputTokens,
+    outputTokens: billableOutputTokens,
+    cachedTokens,
+  });
+
+  return {
+    pricingVersion: reservation.pricingRate.pricingVersion,
+    inputTokens,
+    outputTokens: candidatesTokens,
+    thinkingTokens,
+    cachedTokens,
+    modalityTokenBreakdown,
+    estimatedCostUsd,
+    actualBilledCostUsd,
+    reservedCostUsd: reservation.totalReservedCostUsd,
+    uncertainCostUsd: 0,
+  };
+}
+
+export function computeUncertainTimeoutUsage(
+  reservation: BudgetReservation,
+  outputRiskFraction: number = DEFAULT_TIMEOUT_UNCERTAIN_OUTPUT_FRACTION,
+): ReconciledUsageResult {
+  const clampedFraction = Math.min(1, Math.max(0, outputRiskFraction));
+  const conservativeCost = roundUsd(
+    reservation.estimatedInputCostUsd +
+      reservation.reservedOutputCostUsd * clampedFraction,
+  );
+  const conservativeOutputTokens = Math.round(
+    reservation.maxOutputTokens * clampedFraction,
+  );
+
+  return {
+    pricingVersion: reservation.pricingRate.pricingVersion,
+    inputTokens: reservation.estimatedInputTokens,
+    outputTokens: conservativeOutputTokens,
+    thinkingTokens: 0,
+    cachedTokens: 0,
+    modalityTokenBreakdown: [],
+    estimatedCostUsd: conservativeCost,
+    actualBilledCostUsd: null,
+    reservedCostUsd: reservation.totalReservedCostUsd,
+    uncertainCostUsd: conservativeCost,
+  };
 }
 
 /**
@@ -80,7 +249,7 @@ function normalizeTokenCount(raw: number | undefined): number {
  * pre-flight estimation, output reservation, reconciliation, and conservative
  * timeout lifecycle.
  */
-export class MaterialBudgetGuard {
+export class MaterialBudgetGuard implements BudgetGuard {
   private spentEstimatedUsd = 0;
   private uncertainCostUsd = 0;
   private activeReservedUsd = 0;
@@ -157,27 +326,15 @@ export class MaterialBudgetGuard {
     maxOutputTokens: number;
     schemaOverheadTokens?: number;
   }): BudgetReservation {
-    const rate = resolveModelPricing(params.modelId, this.asOf);
-    const schemaOverheadTokens =
-      params.schemaOverheadTokens ?? DEFAULT_SCHEMA_OVERHEAD_ALLOWANCE_TOKENS;
-    const countedInputTokens = normalizeTokenCount(params.countedInputTokens);
-    const estimatedInputTokens = countedInputTokens + Math.max(0, schemaOverheadTokens);
-    const maxOutputTokens = Math.min(
-      Math.max(1, Math.floor(params.maxOutputTokens)),
-      this.profile.maxOutputTokensPerCall,
-    );
-
-    const estimatedInputCostUsd = calculateTokenCostUsd(rate, {
-      inputTokens: estimatedInputTokens,
-      outputTokens: 0,
-    });
-    const reservedOutputCostUsd = calculateTokenCostUsd(rate, {
-      inputTokens: 0,
-      outputTokens: maxOutputTokens,
-    });
-    const totalReservedCostUsd = roundUsd(
-      estimatedInputCostUsd + reservedOutputCostUsd,
-    );
+    const {
+      rate,
+      schemaOverheadTokens,
+      estimatedInputTokens,
+      maxOutputTokens,
+      estimatedInputCostUsd,
+      reservedOutputCostUsd,
+      totalReservedCostUsd,
+    } = computeReservationAmounts(this.profile, this.asOf, params);
 
     if (this.requestsMade + 1 > this.profile.maxRequests) {
       throw new ContentStructuringError(
@@ -262,72 +419,21 @@ export class MaterialBudgetGuard {
     }
     this.settleReservationLock(reservation);
 
-    const hasUsage = Boolean(usageMetadata);
-    const inputTokens = hasUsage
-      ? normalizeTokenCount(usageMetadata?.promptTokenCount)
-      : reservation.estimatedInputTokens;
-    const candidatesTokens = normalizeTokenCount(
-      usageMetadata?.candidatesTokenCount,
-    );
-    const thinkingTokens = normalizeTokenCount(
-      usageMetadata?.thoughtsTokenCount,
-    );
-    const cachedTokens = Math.min(
-      inputTokens,
-      normalizeTokenCount(usageMetadata?.cachedContentTokenCount),
-    );
-    const totalTokenCount = normalizeTokenCount(usageMetadata?.totalTokenCount);
-
-    // Avoid double-counting thinking tokens when SDK/API totalTokenCount shows
-    // candidatesTokenCount already subsumes thoughtsTokenCount.
-    const candidatesAlreadyIncludesThinking =
-      thinkingTokens > 0 &&
-      totalTokenCount > 0 &&
-      inputTokens + candidatesTokens === totalTokenCount;
-
-    const billableOutputTokens = candidatesAlreadyIncludesThinking
-      ? candidatesTokens
-      : candidatesTokens + thinkingTokens;
-
-    const modalityTokenBreakdown: IModalityTokenCount[] = (
-      usageMetadata?.promptTokensDetails ?? []
-    )
-      .filter(
-        (detail) =>
-          typeof detail?.modality === 'string' &&
-          detail.modality.trim().length > 0 &&
-          typeof detail.tokenCount === 'number' &&
-          detail.tokenCount >= 0,
-      )
-      .map((detail) => ({
-        modality: String(detail.modality).trim(),
-        tokenCount: Math.floor(detail.tokenCount!),
-      }));
-
-    const estimatedCostUsd = calculateTokenCostUsd(reservation.pricingRate, {
-      inputTokens,
-      outputTokens: billableOutputTokens,
-      cachedTokens,
-    });
-
-    this.spentEstimatedUsd = roundUsd(this.spentEstimatedUsd + estimatedCostUsd);
-    this.totalInputTokens += inputTokens;
-    this.totalOutputTokens += candidatesTokens;
-    this.totalThinkingTokens += thinkingTokens;
-    this.totalCachedTokens += cachedTokens;
-
-    return {
-      pricingVersion: reservation.pricingRate.pricingVersion,
-      inputTokens,
-      outputTokens: candidatesTokens,
-      thinkingTokens,
-      cachedTokens,
-      modalityTokenBreakdown,
-      estimatedCostUsd,
+    const result = computeReconciledUsage(
+      reservation,
+      usageMetadata,
       actualBilledCostUsd,
-      reservedCostUsd: reservation.totalReservedCostUsd,
-      uncertainCostUsd: 0,
-    };
+    );
+
+    this.spentEstimatedUsd = roundUsd(
+      this.spentEstimatedUsd + result.estimatedCostUsd,
+    );
+    this.totalInputTokens += result.inputTokens;
+    this.totalOutputTokens += result.outputTokens;
+    this.totalThinkingTokens += result.thinkingTokens;
+    this.totalCachedTokens += result.cachedTokens;
+
+    return result;
   }
 
   /**
@@ -343,31 +449,18 @@ export class MaterialBudgetGuard {
     }
     this.settleReservationLock(reservation);
 
-    const clampedFraction = Math.min(1, Math.max(0, outputRiskFraction));
-    const conservativeCost = roundUsd(
-      reservation.estimatedInputCostUsd +
-        reservation.reservedOutputCostUsd * clampedFraction,
-    );
-    const conservativeOutputTokens = Math.round(
-      reservation.maxOutputTokens * clampedFraction,
+    const result = computeUncertainTimeoutUsage(
+      reservation,
+      outputRiskFraction,
     );
 
-    this.uncertainCostUsd = roundUsd(this.uncertainCostUsd + conservativeCost);
-    this.totalInputTokens += reservation.estimatedInputTokens;
-    this.totalOutputTokens += conservativeOutputTokens;
+    this.uncertainCostUsd = roundUsd(
+      this.uncertainCostUsd + result.uncertainCostUsd,
+    );
+    this.totalInputTokens += result.inputTokens;
+    this.totalOutputTokens += result.outputTokens;
 
-    return {
-      pricingVersion: reservation.pricingRate.pricingVersion,
-      inputTokens: reservation.estimatedInputTokens,
-      outputTokens: conservativeOutputTokens,
-      thinkingTokens: 0,
-      cachedTokens: 0,
-      modalityTokenBreakdown: [],
-      estimatedCostUsd: conservativeCost,
-      actualBilledCostUsd: null,
-      reservedCostUsd: reservation.totalReservedCostUsd,
-      uncertainCostUsd: conservativeCost,
-    };
+    return result;
   }
 
   releasePreDispatch(reservation: BudgetReservation): void {

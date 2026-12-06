@@ -48,6 +48,7 @@ export type MaterialStructuringErrorCode =
   | 'PROVIDER_RATE_LIMITED'
   | 'PROVIDER_QUOTA_EXCEEDED'
   | 'BUDGET_EXCEEDED'
+  | 'INCOMPLETE_COVERAGE'
   | 'PROFILE_NOT_AVAILABLE'
   | 'INVALID_STRUCTURED_OUTPUT'
   | 'STRUCTURING_TIMEOUT'
@@ -88,6 +89,7 @@ export const MATERIAL_STRUCTURING_ERROR_CODES: readonly MaterialStructuringError
     'PROVIDER_RATE_LIMITED',
     'PROVIDER_QUOTA_EXCEEDED',
     'BUDGET_EXCEEDED',
+    'INCOMPLETE_COVERAGE',
     'PROFILE_NOT_AVAILABLE',
     'INVALID_STRUCTURED_OUTPUT',
     'STRUCTURING_TIMEOUT',
@@ -116,6 +118,7 @@ export interface IMaterial {
   structuringStartedAt: Date | null;
   structuringLeaseExpiresAt: Date | null;
   structuringJobId: string | null;
+  structuringClaimToken?: string | null;
   topicCount: number | null;
   subtopicCount: number | null;
   conceptCount: number | null;
@@ -255,6 +258,10 @@ const materialSchema = new Schema<IMaterial>(
       default: null,
     },
     structuringJobId: {
+      type: String,
+      default: null,
+    },
+    structuringClaimToken: {
       type: String,
       default: null,
     },

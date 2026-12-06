@@ -19,6 +19,7 @@
     "test:server:gemini": "npm run test:gemini --workspace=server",
     "test:gemini:smoke": "npm run test:gemini:smoke --workspace=server",
     "test:server:structuring": "npm run test:structuring --workspace=server",
+    "test:server:structuring:pipeline": "npm run test:structuring:pipeline --workspace=server",
     "test:server:visuals": "npm run test:visuals --workspace=server",
     "test:integration": "npm run test:integration --workspace=server",
     "test:integration:structuring": "npm run test:integration:structuring --workspace=server",
