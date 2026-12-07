@@ -93,6 +93,7 @@ npm run test:client:materials:library
 npm run test:client:materials:details
 npm run test:client:learning
 npx --workspace=client vitest run src/test/memoryPalaceLayout.test.ts
+npx --workspace=client vitest run src/test/subjectPalaceLayout.test.ts
 
 # Feature-specific server suites
 npm run test:server:gemini
@@ -102,6 +103,7 @@ npm run test:server:visuals
 npm run test:server:learning
 npx --workspace=server vitest run tests/palaceAssignment.test.ts
 npx --workspace=server vitest run tests/revisionAndGlobalLearning.test.ts
+npx --workspace=server vitest run tests/subjects.test.ts
 ```
 
 ### Database Integration Tests (`gaptera_test`)

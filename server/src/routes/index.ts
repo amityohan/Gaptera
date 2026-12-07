@@ -7,6 +7,7 @@ import { createLearningRoutes } from './learning.routes.js';
 import { createLearningSessionRoutes } from './learningSession.routes.js';
 import { createMaterialRoutes } from './material.routes.js';
 import onboardingRoutes from './onboarding.routes.js';
+import subjectRoutes from './subject.routes.js';
 
 export interface ApiRouterDependencies {
   structuringService?: ContentStructuringService;
@@ -30,6 +31,7 @@ export function createApiRouter(
   );
   apiRouter.use('/learning', createLearningRoutes());
   apiRouter.use('/onboarding', onboardingRoutes);
+  apiRouter.use('/subjects', subjectRoutes);
 
   return apiRouter;
 }

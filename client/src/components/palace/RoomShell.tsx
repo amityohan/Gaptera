@@ -13,16 +13,23 @@ export interface RoomShellPalette {
 
 interface RoomShellProps {
   palette: RoomShellPalette;
+  /**
+   * Composable architectural mode for the combined Subject Memory Palace:
+   * - Suppresses the standalone room plinth so rooms share one continuous foundation
+   * - Trims outer back (-Z) and left (-X) walls to exact 6.68×6.68 modular boundaries
+   *   so adjacent rooms connect edge-to-edge with zero overlap or duplicate walls
+   */
+  combinedMode?: boolean;
 }
 
 /**
  * Shared architectural miniature dollhouse shell:
- * - Outer model plinth
+ * - Outer model plinth (standalone mode only)
  * - 12 beveled wooden floor planks
  * - Two cutaway interior walls (Back Z = -3.2, Left X = -3.2) with wainscot & baseboards
  * Non-selectable architectural geometry reused across Bedroom and Library environments.
  */
-export function RoomShell({ palette }: RoomShellProps) {
+export function RoomShell({ palette, combinedMode = false }: RoomShellProps) {
   const planks = useMemo(() => {
     const count = 12;
     const totalDepth = 6.32;
@@ -36,16 +43,18 @@ export function RoomShell({ palette }: RoomShellProps) {
 
   return (
     <group name="palace-room-shell">
-      <RoundedBox
-        args={[6.96, 0.28, 6.96]}
-        radius={0.04}
-        smoothness={3}
-        position={[-0.12, -0.18, -0.12]}
-        receiveShadow
-        castShadow
-      >
-        <meshStandardMaterial color={palette.plinthColor} roughness={0.85} />
-      </RoundedBox>
+      {!combinedMode && (
+        <RoundedBox
+          args={[6.96, 0.28, 6.96]}
+          radius={0.04}
+          smoothness={3}
+          position={[-0.12, -0.18, -0.12]}
+          receiveShadow
+          castShadow
+        >
+          <meshStandardMaterial color={palette.plinthColor} roughness={0.85} />
+        </RoundedBox>
+      )}
 
       <mesh position={[0, -0.03, 0]} receiveShadow>
         <boxGeometry args={[6.4, 0.04, 6.4]} />
@@ -67,16 +76,23 @@ export function RoomShell({ palette }: RoomShellProps) {
 
       {/* Back Wall (Z = -3.2) */}
       <group position={[0, 1.78, -3.34]}>
-        <RoundedBox
-          args={[6.88, 3.6, 0.28]}
-          radius={0.025}
-          smoothness={2}
-          position={[-0.14, 0, -0.02]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
-        </RoundedBox>
+        {combinedMode ? (
+          <mesh position={[-0.14, 0, 0]} castShadow receiveShadow>
+            <boxGeometry args={[6.68, 3.6, 0.28]} />
+            <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
+          </mesh>
+        ) : (
+          <RoundedBox
+            args={[6.88, 3.6, 0.28]}
+            radius={0.025}
+            smoothness={2}
+            position={[-0.14, 0, -0.02]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
+          </RoundedBox>
+        )}
         <mesh position={[0, 0, 0.13]} receiveShadow>
           <boxGeometry args={[6.44, 3.52, 0.04]} />
           <meshStandardMaterial color={palette.wallInteriorBack} roughness={0.88} />
@@ -93,16 +109,23 @@ export function RoomShell({ palette }: RoomShellProps) {
 
       {/* Left Wall (X = -3.2) */}
       <group position={[-3.34, 1.78, 0]}>
-        <RoundedBox
-          args={[0.28, 3.6, 6.84]}
-          radius={0.025}
-          smoothness={2}
-          position={[-0.02, 0, -0.14]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
-        </RoundedBox>
+        {combinedMode ? (
+          <mesh position={[0, 0, -0.14]} castShadow receiveShadow>
+            <boxGeometry args={[0.28, 3.6, 6.68]} />
+            <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
+          </mesh>
+        ) : (
+          <RoundedBox
+            args={[0.28, 3.6, 6.84]}
+            radius={0.025}
+            smoothness={2}
+            position={[-0.02, 0, -0.14]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial color={palette.wallOuterShell} roughness={0.85} />
+          </RoundedBox>
+        )}
         <mesh position={[0.13, 0, 0]} receiveShadow>
           <boxGeometry args={[0.04, 3.52, 6.44]} />
           <meshStandardMaterial color={palette.wallInteriorLeft} roughness={0.88} />

@@ -18,12 +18,14 @@ import { ModalDialog } from '../ui/ModalDialog';
 
 interface UploadMaterialDialogProps {
   open: boolean;
+  subjectId?: string | null;
   onClose: () => void;
   onUploaded: (material: PublicMaterial) => Promise<void> | void;
 }
 
 export function UploadMaterialDialog({
   open,
+  subjectId,
   onClose,
   onUploaded,
 }: UploadMaterialDialogProps) {
@@ -128,7 +130,7 @@ export function UploadMaterialDialog({
     setUploadError(null);
 
     try {
-      const response = await uploadMaterial(selectedFile);
+      const response = await uploadMaterial(selectedFile, subjectId);
       await onUploaded(response.material);
       resetDialogState();
       onClose();

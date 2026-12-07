@@ -94,9 +94,15 @@ export function getMaterial(materialId: string): Promise<MaterialResponse> {
   );
 }
 
-export function uploadMaterial(file: File): Promise<MaterialResponse> {
+export function uploadMaterial(
+  file: File,
+  subjectId?: string | null,
+): Promise<MaterialResponse> {
   const formData = new FormData();
   formData.append('file', file);
+  if (subjectId) {
+    formData.append('subjectId', subjectId);
+  }
 
   return apiRequest<MaterialResponse>('/materials', {
     method: 'POST',

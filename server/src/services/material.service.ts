@@ -19,6 +19,7 @@ import { MaterialVisualAsset } from '../models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../models/materialVisualOccurrence.model.js';
 import { PalaceAssignment } from '../models/palaceAssignment.model.js';
 import { PalaceRoomPreference } from '../models/palaceRoomPreference.model.js';
+import { Subject } from '../models/subject.model.js';
 import { Subtopic } from '../models/subtopic.model.js';
 import { Topic } from '../models/topic.model.js';
 import { VisualInterpretation } from '../models/visualInterpretation.model.js';
@@ -52,9 +53,30 @@ export async function uploadMaterial(
   userId: string,
   file: Express.Multer.File | undefined,
   storage: MaterialStorage = materialStorage,
+  rawSubjectId?: string | null,
 ): Promise<PublicMaterial> {
   if (!file) {
     throw new AppError(400, 'A PDF file is required');
+  }
+
+  let validatedSubjectId: Types.ObjectId | null = null;
+  if (
+    rawSubjectId !== undefined &&
+    rawSubjectId !== null &&
+    rawSubjectId.trim() !== ''
+  ) {
+    const trimmed = rawSubjectId.trim();
+    if (!Types.ObjectId.isValid(trimmed)) {
+      throw new AppError(400, 'Invalid subject ID');
+    }
+    const ownedSubject = await Subject.exists({
+      _id: new Types.ObjectId(trimmed),
+      userId,
+    });
+    if (!ownedSubject) {
+      throw new AppError(404, 'Subject not found');
+    }
+    validatedSubjectId = new Types.ObjectId(trimmed);
   }
 
   try {
@@ -80,6 +102,7 @@ export async function uploadMaterial(
     try {
       const created = await Material.create({
         userId,
+        subjectId: validatedSubjectId,
         originalFileName: sanitizeOriginalFileName(file.originalname),
         storageKey,
         mimeType: 'application/pdf',

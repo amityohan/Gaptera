@@ -13,6 +13,7 @@ interface RoomEnvironmentProps {
   objectsById: Record<PalaceObjectId, RoomObjectState>;
   selectedObjectId: PalaceObjectId | null;
   onSelectObject: (objectId: PalaceObjectId) => void;
+  combinedMode?: boolean;
 }
 
 const PLANK_COLORS = ['#c99c6e', '#be8f61', '#cfa376', '#c39567'];
@@ -29,6 +30,7 @@ export function RoomEnvironment({
   objectsById,
   selectedObjectId,
   onSelectObject,
+  combinedMode = false,
 }: RoomEnvironmentProps) {
   const planks = useMemo(() => {
     const count = 12;
@@ -50,16 +52,18 @@ export function RoomEnvironment({
   return (
     <group name="memory-palace-room-environment">
       {/* === ARCHITECTURAL MODEL PLINTH & WOODEN PLANK FLOOR (Non-selectable) === */}
-      <RoundedBox
-        args={[6.96, 0.28, 6.96]}
-        radius={0.04}
-        smoothness={3}
-        position={[-0.12, -0.18, -0.12]}
-        receiveShadow
-        castShadow
-      >
-        <meshStandardMaterial color={plinthColor} roughness={0.85} />
-      </RoundedBox>
+      {!combinedMode && (
+        <RoundedBox
+          args={[6.96, 0.28, 6.96]}
+          radius={0.04}
+          smoothness={3}
+          position={[-0.12, -0.18, -0.12]}
+          receiveShadow
+          castShadow
+        >
+          <meshStandardMaterial color={plinthColor} roughness={0.85} />
+        </RoundedBox>
+      )}
 
       <mesh position={[0, -0.03, 0]} receiveShadow>
         <boxGeometry args={[6.4, 0.04, 6.4]} />
@@ -105,16 +109,23 @@ export function RoomEnvironment({
 
       {/* === BACK WALL (Z = -3.2, Non-selectable) === */}
       <group position={[0, 1.78, -3.34]}>
-        <RoundedBox
-          args={[6.88, 3.6, 0.28]}
-          radius={0.025}
-          smoothness={2}
-          position={[-0.14, 0, -0.02]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
-        </RoundedBox>
+        {combinedMode ? (
+          <mesh position={[-0.14, 0, 0]} castShadow receiveShadow>
+            <boxGeometry args={[6.68, 3.6, 0.28]} />
+            <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
+          </mesh>
+        ) : (
+          <RoundedBox
+            args={[6.88, 3.6, 0.28]}
+            radius={0.025}
+            smoothness={2}
+            position={[-0.14, 0, -0.02]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
+          </RoundedBox>
+        )}
         <mesh position={[0, 0, 0.13]} receiveShadow>
           <boxGeometry args={[6.44, 3.52, 0.04]} />
           <meshStandardMaterial color={wallInteriorBack} roughness={0.88} />
@@ -131,16 +142,23 @@ export function RoomEnvironment({
 
       {/* === LEFT WALL (X = -3.2, Non-selectable) === */}
       <group position={[-3.34, 1.78, 0]}>
-        <RoundedBox
-          args={[0.28, 3.6, 6.84]}
-          radius={0.025}
-          smoothness={2}
-          position={[-0.02, 0, -0.14]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
-        </RoundedBox>
+        {combinedMode ? (
+          <mesh position={[0, 0, -0.14]} castShadow receiveShadow>
+            <boxGeometry args={[0.28, 3.6, 6.68]} />
+            <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
+          </mesh>
+        ) : (
+          <RoundedBox
+            args={[0.28, 3.6, 6.84]}
+            radius={0.025}
+            smoothness={2}
+            position={[-0.02, 0, -0.14]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial color={wallOuterShell} roughness={0.85} />
+          </RoundedBox>
+        )}
         <mesh position={[0.13, 0, 0]} receiveShadow>
           <boxGeometry args={[0.04, 3.52, 6.44]} />
           <meshStandardMaterial color={wallInteriorLeft} roughness={0.88} />

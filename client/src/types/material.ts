@@ -18,6 +18,8 @@ export type MaterialProcessingErrorCode =
 
 export interface PublicMaterial {
   id: string;
+  subjectId?: string | null;
+  representativePalaceTopicId?: string | null;
   originalFileName: string;
   mimeType: string;
   sizeBytes: number;

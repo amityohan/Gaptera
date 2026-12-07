@@ -12,6 +12,10 @@ import { createLearningSessionController } from '../controllers/learningSession.
 import { createPalaceAssignmentController } from '../controllers/palaceAssignment.controller.js';
 import { createStructuringController } from '../controllers/structuring.controller.js';
 import {
+  assignMaterialSubjectHandler,
+  setMaterialRepresentativePalaceTopicHandler,
+} from '../controllers/subject.controller.js';
+import {
   getMaterialVisualImageHandler,
   listMaterialVisualsHandler,
 } from '../controllers/visualAsset.controller.js';
@@ -49,6 +53,20 @@ export function createMaterialRoutes(
   );
   materialRoutes.get('/', requireAuth, requireDatabase, listMaterialsHandler);
   materialRoutes.get('/:id', requireAuth, requireDatabase, getMaterialHandler);
+  materialRoutes.patch(
+    '/:id/subject',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    assignMaterialSubjectHandler,
+  );
+  materialRoutes.patch(
+    '/:id/palace/representative-topic',
+    verifyOrigin,
+    requireAuth,
+    requireDatabase,
+    setMaterialRepresentativePalaceTopicHandler,
+  );
   materialRoutes.post(
     '/:id/process',
     verifyOrigin,

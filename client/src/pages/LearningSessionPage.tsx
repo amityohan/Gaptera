@@ -80,6 +80,14 @@ export function LearningSessionPage() {
     if (rawReturnTo.startsWith('/memory-palace/')) {
       return { url: rawReturnTo, label: 'Return to Memory Palace', kind: 'palace' as const };
     }
+    if (rawReturnTo.startsWith('/subjects/')) {
+      const isPalaceReturn = rawReturnTo.includes('tab=palace');
+      return {
+        url: rawReturnTo,
+        label: isPalaceReturn ? 'Return to Subject Palace' : 'Return to Subject',
+        kind: isPalaceReturn ? ('palace' as const) : ('revision' as const),
+      };
+    }
     if (rawReturnTo === '/revision' || rawReturnTo.startsWith('/revision?')) {
       return { url: rawReturnTo, label: 'Return to Revision', kind: 'revision' as const };
     }
