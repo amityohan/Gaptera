@@ -4,6 +4,7 @@ import { MobileDrawer } from '../navigation/MobileDrawer';
 import { Sidebar } from '../navigation/Sidebar';
 import { TopBar } from '../navigation/TopBar';
 import { getRouteMeta } from '../navigation/navigationConfig';
+import { OnboardingProvider } from '../onboarding/OnboardingContext';
 
 export function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -13,7 +14,8 @@ export function AppShell() {
   const routeMeta = getRouteMeta(pathname);
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-canvas text-text-primary">
+    <OnboardingProvider>
+      <div className="flex min-h-screen w-full overflow-x-hidden bg-canvas text-text-primary">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
@@ -50,6 +52,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
-    </div>
+      </div>
+    </OnboardingProvider>
   );
 }

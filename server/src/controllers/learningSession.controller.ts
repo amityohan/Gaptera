@@ -51,10 +51,23 @@ export function createLearningSessionController(
             : (() => {
                 throw new AppError(400, '"conceptId" must be a string');
               })();
+      const sessionPurpose =
+        body.sessionPurpose === undefined
+          ? 'learning'
+          : body.sessionPurpose === 'learning' ||
+              body.sessionPurpose === 'revision'
+            ? body.sessionPurpose
+            : (() => {
+                throw new AppError(
+                  400,
+                  '"sessionPurpose" must be "learning" or "revision"',
+                );
+              })();
 
       const session = await service.createLearningSession(userId, materialId, {
         topicId,
         conceptId,
+        sessionPurpose,
       });
       res.status(201).json({ session });
     },

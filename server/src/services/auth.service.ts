@@ -1,6 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
-import { User, toPublicUser, type PublicUser } from '../models/user.model.js';
+import {
+  CURRENT_TUTORIAL_VERSION,
+  User,
+  toPublicUser,
+  type PublicUser,
+} from '../models/user.model.js';
 import { AppError } from '../utils/appError.js';
 
 const MIN_NAME_LENGTH = 2;
@@ -62,7 +67,19 @@ export async function registerUser(
   }
 
   const passwordHash = await bcrypt.hash(password, env.bcryptSaltRounds);
-  const user = await User.create({ name, email, passwordHash });
+  const user = await User.create({
+    name,
+    email,
+    passwordHash,
+    onboarding: {
+      tutorialStatus: 'not_started',
+      currentStep: 0,
+      tutorialCompletedAt: null,
+      completedMilestones: [],
+      checklistDismissed: false,
+      tutorialVersion: CURRENT_TUTORIAL_VERSION,
+    },
+  });
 
   return toPublicUser(user);
 }

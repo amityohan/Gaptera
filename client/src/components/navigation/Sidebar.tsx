@@ -59,11 +59,16 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const accent = ACCENT_STYLES[item.accent];
+          const tourId =
+            item.path === '/'
+              ? 'nav-dashboard'
+              : `nav-${item.path.replace(/^\//, '')}`;
           return (
             <NavLink
               key={item.path}
               to={item.path}
               end={item.path === '/'}
+              data-tour-id={tourId}
               aria-label={collapsed ? item.label : undefined}
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 rounded-[var(--radius-sm)] border px-3 py-2.5 text-sm font-medium transition-all duration-150 ${

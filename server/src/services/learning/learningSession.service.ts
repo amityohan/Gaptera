@@ -32,6 +32,7 @@ export const MAX_EXPLANATION_LENGTH = 15_000;
 export interface CreateLearningSessionInput {
   topicId?: string;
   conceptId?: string;
+  sessionPurpose?: 'learning' | 'revision';
 }
 
 export interface SubmitExplanationInput {
@@ -232,6 +233,7 @@ export class LearningSessionService {
         materialId: material._id,
         generationVersion: activeVersion,
         scopeType: 'concept',
+        sessionPurpose: input.sessionPurpose ?? 'learning',
         topicId: topic._id,
         topicTitle: topic.title,
         selectedConceptIds: [concept._id],
@@ -297,6 +299,7 @@ export class LearningSessionService {
       materialId: material._id,
       generationVersion: activeVersion,
       scopeType: 'topic',
+      sessionPurpose: input.sessionPurpose ?? 'learning',
       topicId: topic._id,
       topicTitle: topic.title,
       selectedConceptIds: concepts.map((c) => c._id),

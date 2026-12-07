@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -44,6 +45,8 @@ const STATUS_BADGE: Record<
 export function DashboardPage() {
   useDocumentTitle('Dashboard');
   const { user } = useAuth();
+  const { isGuideActive, isPaused, resumeGuide, refreshOnboarding } =
+    useOnboarding();
   const navigate = useNavigate();
 
   const [data, setData] = useState<LearningDashboardResponse | null>(null);
@@ -85,7 +88,8 @@ export function DashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
-  }, [loadDashboard]);
+    void refreshOnboarding();
+  }, [loadDashboard, refreshOnboarding]);
 
   const handleQuickPractice = async (materialId: string, conceptId: string) => {
     if (startingConceptId) return;
@@ -94,6 +98,7 @@ export function DashboardPage() {
     try {
       const { session } = await createLearningSession(materialId, {
         conceptId,
+        sessionPurpose: 'revision',
       });
       navigate(
         `/learn/session/${encodeURIComponent(session.id)}?returnTo=${encodeURIComponent('/')}`,
@@ -121,7 +126,10 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Welcome Banner */}
-      <Card className="border-violet-border bg-hero p-5 sm:p-6">
+      <Card
+        data-tour-id="dashboard-overview"
+        className="border-violet-border bg-hero p-5 sm:p-6"
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -164,6 +172,16 @@ export function DashboardPage() {
               />
               <span>Refresh</span>
             </Button>
+            {isGuideActive && isPaused ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={resumeGuide}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-violet-ink" aria-hidden="true" />
+                <span>Resume guide</span>
+              </Button>
+            ) : null}
           </div>
         </div>
       </Card>

@@ -6,6 +6,7 @@ import mongoose, {
 } from 'mongoose';
 
 export type LearningSessionScopeType = 'topic' | 'concept';
+export type LearningSessionPurpose = 'learning' | 'revision';
 
 export type LearningSessionStatus =
   | 'in_progress'
@@ -127,6 +128,7 @@ export interface ILearningSession {
   materialId: Types.ObjectId;
   generationVersion: number;
   scopeType: LearningSessionScopeType;
+  sessionPurpose?: LearningSessionPurpose;
   topicId: Types.ObjectId;
   topicTitle: string;
   selectedConceptIds: Types.ObjectId[];
@@ -149,6 +151,7 @@ export interface PublicLearningSession {
   materialId: string;
   generationVersion: number;
   scopeType: LearningSessionScopeType;
+  sessionPurpose?: LearningSessionPurpose;
   topicId: string;
   topicTitle: string;
   selectedConceptIds: string[];
@@ -378,6 +381,11 @@ const learningSessionSchema = new Schema<ILearningSession>(
       type: String,
       enum: ['topic', 'concept'],
       required: true,
+    },
+    sessionPurpose: {
+      type: String,
+      enum: ['learning', 'revision'],
+      default: 'learning',
     },
     topicId: {
       type: Schema.Types.ObjectId,
