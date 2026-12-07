@@ -34,7 +34,9 @@ const GAP = 14;
 const VIEWPORT_PAD = 12;
 const HIGHLIGHT_PAD = 5;
 
-function findVisibleTarget(selectors: string[]): HTMLElement | null {
+function findVisibleTarget(
+  selectors: string[],
+): { el: HTMLElement; selector: string } | null {
   for (const selector of selectors) {
     const el = document.querySelector<HTMLElement>(selector);
     if (!el) continue;
@@ -46,7 +48,7 @@ function findVisibleTarget(selectors: string[]): HTMLElement | null {
       style.display !== 'none' &&
       style.visibility !== 'hidden'
     ) {
-      return el;
+      return { el, selector };
     }
   }
   return null;
@@ -59,6 +61,7 @@ export default function ContextualGuidePopover({
   onSkip,
 }: ContextualGuidePopoverProps) {
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [matchedSelector, setMatchedSelector] = useState<string | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -69,13 +72,17 @@ export default function ContextualGuidePopover({
     (allowScroll: boolean) => {
       if (step.targetSelectors.length === 0) {
         setTargetRect(null);
+        setMatchedSelector(null);
         return;
       }
-      const el = findVisibleTarget(step.targetSelectors);
-      if (!el) {
+      const found = findVisibleTarget(step.targetSelectors);
+      if (!found) {
         setTargetRect(null);
+        setMatchedSelector(null);
         return;
       }
+      const { el, selector } = found;
+      setMatchedSelector(selector);
 
       if (allowScroll) {
         const rect = el.getBoundingClientRect();
@@ -232,6 +239,14 @@ export default function ContextualGuidePopover({
     boxShadow: 'var(--theme-card-shadow-elevated)',
   };
 
+  const activeVariant =
+    matchedSelector && step.variantBySelector
+      ? step.variantBySelector[matchedSelector]
+      : undefined;
+  const displayTitle = activeVariant?.title ?? step.title;
+  const displayDescription = activeVariant?.description ?? step.description;
+  const displayActionHint = activeVariant?.actionHint ?? step.actionHint;
+
   return createPortal(
     <>
       {/* Non-blocking target outline & soft lavender glow (never intercepts clicks!) */}
@@ -331,13 +346,13 @@ export default function ContextualGuidePopover({
           id="contextual-guide-title"
           className="font-display mt-1.5 text-sm font-bold tracking-tight text-text-primary"
         >
-          {step.title}
+          {displayTitle}
         </h3>
         <p
           id="contextual-guide-desc"
           className="mt-1 text-xs leading-relaxed text-text-secondary"
         >
-          {step.description}
+          {displayDescription}
         </p>
 
         {/* Knowledge-gap legend for evaluation feedback step */}
@@ -402,7 +417,7 @@ export default function ContextualGuidePopover({
           ) : (
             <>
               <span className="text-[11px] font-medium text-text-muted">
-                {step.actionHint ?? 'Complete the highlighted action'}
+                {displayActionHint ?? 'Complete the highlighted action'}
               </span>
               <button
                 type="button"

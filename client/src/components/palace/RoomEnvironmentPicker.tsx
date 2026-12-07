@@ -300,6 +300,11 @@ export function RoomEnvironmentPicker({
 
               <div className="mt-4">
                 <Button
+                  data-tour-id={
+                    env.id === 'living_room'
+                      ? 'palace-select-room-btn'
+                      : undefined
+                  }
                   variant={isCurrent ? 'secondary' : 'primary'}
                   size="sm"
                   disabled={isSaving || isCurrent}

@@ -146,6 +146,7 @@ export function ProcessingControlPanel({
 
         <div className="shrink-0">
           <Button
+            data-tour-id="material-extract-btn"
             variant="primary"
             disabled={isProcessing}
             onClick={onProcess}

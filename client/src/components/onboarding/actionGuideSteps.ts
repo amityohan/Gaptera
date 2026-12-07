@@ -1,5 +1,11 @@
 import type { OnboardingMilestoneKey } from '../../services/onboarding.service';
 
+export interface GuideStepCopyVariant {
+  title: string;
+  description: string;
+  actionHint?: string;
+}
+
 export interface GuideCardModel {
   id: string;
   stageNumber: number;
@@ -8,6 +14,8 @@ export interface GuideCardModel {
   description: string;
   /** Ordered list of stable `data-tour-id` selectors to anchor against */
   targetSelectors: string[];
+  /** Optional selector-specific copy overrides so sub-steps (e.g. Extract -> Structure, Select Room -> Pick Object -> Assign) adapt automatically */
+  variantBySelector?: Record<string, GuideStepCopyVariant>;
   highlights?: Array<{ label: string; tone: 'mint' | 'amber' | 'coral' | 'blue' }>;
   /**
    * Informational or final steps expose an explicit Continue / Finish / Done button.
@@ -140,7 +148,25 @@ export function resolveActiveGuideStep(
         title: 'Structure your PDF into concepts',
         description:
           'Run content structuring so Gaptera organizes this document into topics, subtopics, and concepts. You can browse freely while it processes.',
-        targetSelectors: ['[data-tour-id="material-structure-btn"]'],
+        targetSelectors: [
+          '[data-tour-id="material-extract-btn"]',
+          '[data-tour-id="material-structure-action-btn"]',
+          '[data-tour-id="material-structure-btn"]',
+        ],
+        variantBySelector: {
+          '[data-tour-id="material-extract-btn"]': {
+            title: 'Extract text from your PDF',
+            description:
+              'Click Extract Text first so Gaptera can read your PDF pages before structuring them into topics and concepts.',
+            actionHint: 'Click Extract Text to continue',
+          },
+          '[data-tour-id="material-structure-action-btn"]': {
+            title: 'Generate structured concepts',
+            description:
+              'Click here to organize this PDF into topics, subtopics, and concepts. You can browse freely while it processes.',
+            actionHint: 'Advances once structuring finishes',
+          },
+        },
         actionHint: 'Advances once structuring finishes',
       };
     }
@@ -202,7 +228,24 @@ export function resolveActiveGuideStep(
         title: 'Start a Feynman session',
         description:
           'Pick a topic or concept and practice explaining it from memory using Active Recall.',
-        targetSelectors: ['[data-tour-id="start-feynman-btn"]'],
+        targetSelectors: [
+          '[data-tour-id="feynman-start-learning-btn"]',
+          '[data-tour-id="start-feynman-btn"]',
+        ],
+        variantBySelector: {
+          '[data-tour-id="feynman-start-learning-btn"]': {
+            title: 'Click Start Learning',
+            description:
+              'Choose a topic or concept above, then click Start Learning to explain it from memory in your own words.',
+            actionHint: 'Click Start Learning to begin',
+          },
+          '[data-tour-id="start-feynman-btn"]': {
+            title: 'Open Learn & Sessions',
+            description:
+              'Switch to the Learn & Sessions tab to choose a topic or concept and start Active Recall.',
+            actionHint: 'Click Learn & Sessions to continue',
+          },
+        },
         actionHint: 'Start a session to continue',
       };
     }
@@ -245,7 +288,31 @@ export function resolveActiveGuideStep(
         title: 'Anchor a concept in 3D',
         description:
           'Select an object in the room and use this panel to link a concept with a personal memory cue for spatial recall.',
-        targetSelectors: ['[data-tour-id="palace-assignment-panel"]'],
+        targetSelectors: [
+          '[data-tour-id="palace-select-room-btn"]',
+          '[data-tour-id="palace-assign-form"]',
+          '[data-tour-id="palace-assignment-panel"]',
+        ],
+        variantBySelector: {
+          '[data-tour-id="palace-select-room-btn"]': {
+            title: 'Choose a 3D room',
+            description:
+              'Pick Living Room, Bedroom, or Library as the spatial home for this topic’s concepts.',
+            actionHint: 'Click a Select Room button to enter',
+          },
+          '[data-tour-id="palace-assign-form"]': {
+            title: 'Assign a concept & memory cue',
+            description:
+              'Select a concept from the list, add a short personal memory association, and click Assign Concept to anchor it here.',
+            actionHint: 'Advances after you save an assignment',
+          },
+          '[data-tour-id="palace-assignment-panel"]': {
+            title: 'Select an object in the room',
+            description:
+              'Click any furniture item in the 3D room (or pick one from Room Objects) to attach a concept and memory cue to it.',
+            actionHint: 'Pick an object to continue',
+          },
+        },
         actionHint: 'Advances after you save an assignment',
       };
     }
@@ -278,7 +345,7 @@ export function resolveActiveGuideStep(
     };
   }
 
-  // Stage 5: Revision Queue (users can finish even if no revisions are currently due)
+  // Stage 5: Revision Queue (users can finish by clicking Practice or Finish guide)
   if (isRevisionPage) {
     return {
       id: 'revision-page-guide',
@@ -286,7 +353,7 @@ export function resolveActiveGuideStep(
       totalStages: TOTAL_STAGES,
       title: 'Spaced Repetition Queue',
       description:
-        'Concepts appear here automatically when it is time to review them. Practice any due item now, or finish the walkthrough whenever you are ready.',
+        'Missed or incorrect concepts return in 30 minutes (Due Today, then Overdue if missed). Partial concepts return in 1 day, and Covered concepts move to Upcoming (1d → 3d → 7d → 14d → 30d).',
       targetSelectors: [
         '[data-tour-id="revision-practice-btn"]',
         '[data-tour-id="revision-queue-overview"]',

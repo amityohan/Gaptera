@@ -348,7 +348,6 @@ export function MemoryPalaceRoomPage() {
         const refreshed = await listMaterialPalaceAssignments(materialId);
         if (!isMountedRef.current) return false;
         setAssignments(refreshed.assignments);
-        notifyAction('palace_assigned');
         setRoomPreferences(refreshed.roomPreferences ?? []);
         setIsRoomPickerOpen(false);
         setResetSignal((s) => s + 1);
@@ -460,7 +459,6 @@ export function MemoryPalaceRoomPage() {
         const refreshed = await listMaterialPalaceAssignments(materialId);
         if (!isMountedRef.current) return;
         setAssignments(refreshed.assignments);
-        notifyAction('palace_assigned');
       } catch (error) {
         if (!isMountedRef.current) return;
         setAssignmentError(

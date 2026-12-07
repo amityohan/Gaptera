@@ -35,6 +35,7 @@ export type OnboardingActionEvent =
   | 'structure_completed'
   | 'feynman_evaluated'
   | 'palace_assigned'
+  | 'revision_practice_started'
   | 'revision_completed';
 
 interface OnboardingContextValue {
@@ -235,6 +236,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             ? prev
             : [...prev, 'assign_palace_concept'],
         );
+      } else if (event === 'revision_practice_started') {
+        if (onboarding?.tutorialStatus === 'in_progress' && !isPaused) {
+          void finishTour();
+          return;
+        }
       } else if (event === 'revision_completed') {
         setReplayCompletedStages((prev) =>
           prev.includes('complete_revision_session')

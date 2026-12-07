@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { GapteraLogo } from '../../assets/GapteraLogo';
 import { ACCENT_STYLES } from '../../utils/accentStyles';
 import { NAV_ITEMS } from './navigationConfig';
@@ -27,7 +27,13 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           collapsed ? 'justify-center px-2' : 'justify-between px-4'
         }`}
       >
-        <GapteraLogo compact={collapsed} />
+        <Link
+          to="/"
+          aria-label="Go to Dashboard"
+          className="min-w-0 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet"
+        >
+          <GapteraLogo compact={collapsed} />
+        </Link>
         {!collapsed && (
           <button
             type="button"

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -45,6 +46,7 @@ const STATUS_BADGE_MAP: Record<
 export function RevisionPage() {
   useDocumentTitle('Revision');
   const navigate = useNavigate();
+  const { notifyAction } = useOnboarding();
 
   const [data, setData] = useState<GlobalRevisionQueueResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -108,6 +110,7 @@ export function RevisionPage() {
         conceptId,
         sessionPurpose: 'revision',
       });
+      notifyAction('revision_practice_started');
       navigate(
         `/learn/session/${encodeURIComponent(session.id)}?returnTo=${encodeURIComponent('/revision')}`,
       );
