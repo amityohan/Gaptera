@@ -2,6 +2,7 @@ import {
   BookOpen,
   CalendarClock,
   Compass,
+  Layers,
   LayoutDashboard,
   Settings,
   TrendingUp,
@@ -14,6 +15,13 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/',
     icon: LayoutDashboard,
     description: 'Overview of your active recall and study progress',
+    accent: 'violet',
+  },
+  {
+    label: 'Subjects',
+    path: '/subjects',
+    icon: Layers,
+    description: 'Academic subjects and connected 3D architectural palaces',
     accent: 'violet',
   },
   {
@@ -73,6 +81,15 @@ export function getRouteMeta(pathname: string): RouteMeta {
       subtitle: 'The requested workspace route does not exist.',
       breadcrumb: '404',
       accent: 'coral',
+    };
+  }
+
+  if (pathname.startsWith('/subjects/')) {
+    return {
+      title: 'Subject Details',
+      subtitle: 'Manage materials, track progress, and explore the connected 3D palace',
+      breadcrumb: 'Subjects / Details',
+      accent: 'violet',
     };
   }
 

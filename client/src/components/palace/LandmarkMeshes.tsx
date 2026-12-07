@@ -1,6 +1,6 @@
 import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import type { Group } from 'three';
 import type { PalaceObjectId } from '../../types/learning';
 import {
@@ -10,6 +10,13 @@ import {
 } from '../../utils/memoryPalaceLayout';
 
 export type PalaceInteractionMode = 'customize' | 'practice';
+
+/**
+ * Allows the combined Subject Memory Palace overview to render real, detailed
+ * room environments without per-object hover/click interception. Defaults to
+ * true so standalone and focused rooms remain fully interactive.
+ */
+export const PalaceInteractiveContext = createContext<boolean>(true);
 
 interface SelectableObjectWrapperProps {
   objectState: RoomObjectState;
@@ -36,23 +43,25 @@ export function SelectableObjectWrapper({
 }: SelectableObjectWrapperProps) {
   const [hovered, setHovered] = useState(false);
   const liftGroupRef = useRef<Group | null>(null);
+  const allowInteraction = useContext(PalaceInteractiveContext);
 
   const isAssigned = Boolean(
-    objectState.assignment && objectState.concept && objectState.status,
+    objectState?.assignment && objectState?.concept && objectState?.status,
   );
-  const isInteractive = mode === 'customize' || isAssigned;
-  const statusMeta = objectState.status
+  const isInteractive = allowInteraction && (mode === 'customize' || isAssigned);
+  const statusMeta = objectState?.status
     ? LANDMARK_STATUS_META[objectState.status]
     : null;
 
   const isWallMounted =
-    objectState.objectDef.wallMounted === true ||
-    objectState.objectDef.objectId === 'picture_frame' ||
-    objectState.objectDef.objectId === 'window';
+    objectState?.objectDef.wallMounted === true ||
+    objectState?.objectDef.objectId === 'picture_frame' ||
+    objectState?.objectDef.objectId === 'window';
 
   useFrame((_, delta) => {
+    if (!allowInteraction) return;
     const group = liftGroupRef.current;
-    if (!group) return;
+    if (!group || !objectState) return;
     const isFurniture = objectState.objectDef.category === 'furniture';
     const liftSelected = isFurniture ? 1.025 : 1.065;
     const liftHovered = isFurniture ? 1.015 : 1.04;
@@ -66,6 +75,8 @@ export function SelectableObjectWrapper({
     const next = group.scale.x + (targetScale - group.scale.x) * step;
     group.scale.setScalar(next);
   });
+
+  if (!objectState) return null;
 
   const handlePointerOver = (event: ThreeEvent<PointerEvent>) => {
     if (!isInteractive) return;
@@ -90,7 +101,8 @@ export function SelectableObjectWrapper({
   // Show status ring for assigned objects in both modes;
   // show soft violet selection/hover ring for unassigned objects ONLY when hovered/selected in Customize mode.
   const showIndicator =
-    isAssigned || (mode === 'customize' && (hovered || isSelected));
+    allowInteraction &&
+    (isAssigned || (mode === 'customize' && (hovered || isSelected)));
   const ringColor = isAssigned
     ? statusMeta!.hexColor
     : '#7464e8';

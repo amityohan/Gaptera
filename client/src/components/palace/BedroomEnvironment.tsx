@@ -14,6 +14,7 @@ interface BedroomEnvironmentProps {
   objectsById: Record<PalaceObjectId, RoomObjectState>;
   selectedObjectId: PalaceObjectId | null;
   onSelectObject: (objectId: PalaceObjectId) => void;
+  combinedMode?: boolean;
 }
 
 const BEDROOM_PLANKS = ['#d2b38c', '#c9a880', '#d7ba94', '#cda982'];
@@ -24,6 +25,7 @@ export function BedroomEnvironment({
   objectsById,
   selectedObjectId,
   onSelectObject,
+  combinedMode = false,
 }: BedroomEnvironmentProps) {
   const palette: RoomShellPalette = useMemo(
     () => ({
@@ -42,7 +44,7 @@ export function BedroomEnvironment({
 
   return (
     <group name="memory-palace-bedroom">
-      <RoomShell palette={palette} />
+      <RoomShell palette={palette} combinedMode={combinedMode} />
 
       {/* Soft lavender & cream woven bedroom rug */}
       <group position={[0.15, 0.018, 0.35]}>

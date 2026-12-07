@@ -14,6 +14,7 @@ interface LibraryEnvironmentProps {
   objectsById: Record<PalaceObjectId, RoomObjectState>;
   selectedObjectId: PalaceObjectId | null;
   onSelectObject: (objectId: PalaceObjectId) => void;
+  combinedMode?: boolean;
 }
 
 const LIBRARY_PLANKS = ['#9e6f49', '#926440', '#a67750', '#966843'];
@@ -24,6 +25,7 @@ export function LibraryEnvironment({
   objectsById,
   selectedObjectId,
   onSelectObject,
+  combinedMode = false,
 }: LibraryEnvironmentProps) {
   const palette: RoomShellPalette = useMemo(
     () => ({
@@ -42,7 +44,7 @@ export function LibraryEnvironment({
 
   return (
     <group name="memory-palace-library">
-      <RoomShell palette={palette} />
+      <RoomShell palette={palette} combinedMode={combinedMode} />
 
       {/* Warm heritage study rug */}
       <group position={[0.1, 0.018, 0.25]}>

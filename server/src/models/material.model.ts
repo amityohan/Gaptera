@@ -99,6 +99,8 @@ export const MATERIAL_STRUCTURING_ERROR_CODES: readonly MaterialStructuringError
 
 export interface IMaterial {
   userId: Types.ObjectId;
+  subjectId?: Types.ObjectId | null;
+  representativePalaceTopicId?: Types.ObjectId | null;
   originalFileName: string;
   storageKey: string;
   mimeType: string;
@@ -133,6 +135,8 @@ export interface IMaterial {
 
 export interface PublicMaterial {
   id: string;
+  subjectId: string | null;
+  representativePalaceTopicId: string | null;
   originalFileName: string;
   mimeType: string;
   sizeBytes: number;
@@ -165,6 +169,16 @@ const materialSchema = new Schema<IMaterial>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+    subjectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Subject',
+      default: null,
+    },
+    representativePalaceTopicId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Topic',
+      default: null,
     },
     originalFileName: {
       type: String,
@@ -313,6 +327,7 @@ const materialSchema = new Schema<IMaterial>(
 );
 
 materialSchema.index({ userId: 1, createdAt: -1 });
+materialSchema.index({ userId: 1, subjectId: 1, createdAt: -1 });
 
 export const Material: Model<IMaterial> =
   (mongoose.models.Material as Model<IMaterial> | undefined) ??
@@ -323,6 +338,10 @@ export function toPublicMaterial(
 ): PublicMaterial {
   return {
     id: String(material._id),
+    subjectId: material.subjectId ? String(material.subjectId) : null,
+    representativePalaceTopicId: material.representativePalaceTopicId
+      ? String(material.representativePalaceTopicId)
+      : null,
     originalFileName: material.originalFileName,
     mimeType: material.mimeType,
     sizeBytes: material.sizeBytes,

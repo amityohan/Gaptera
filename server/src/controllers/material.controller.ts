@@ -23,7 +23,11 @@ export async function uploadMaterialHandler(
   res: Response,
 ): Promise<void> {
   const userId = requireUserId(req);
-  const material = await uploadMaterial(userId, req.file);
+  const rawSubjectId =
+    req.body && typeof req.body === 'object' && typeof (req.body as Record<string, unknown>).subjectId === 'string'
+      ? ((req.body as Record<string, unknown>).subjectId as string)
+      : undefined;
+  const material = await uploadMaterial(userId, req.file, undefined, rawSubjectId);
   res.status(201).json({ material });
 }
 
