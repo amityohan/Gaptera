@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { StudyMascot } from '../components/mascot/StudyMascot';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -122,8 +123,8 @@ export function DashboardPage() {
     <div className="space-y-6">
       {/* Welcome Banner */}
       <Card className="border-violet-border bg-hero p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="violet">Active Learning Studio</Badge>
               {data && data.summary.dueForRevisionCount > 0 ? (
@@ -142,29 +143,35 @@ export function DashboardPage() {
                   ? 'Upload your first study PDF to structure concepts, practice Feynman recall, and build your 3D Memory Palace.'
                   : 'Explain concepts in your own words, close knowledge gaps, and strengthen long-term retention.'}
             </p>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Link
+                to="/revision"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-sm)] bg-violet px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-violet-hover"
+              >
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                <span>Open Revision Queue</span>
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadDashboard()}
+                disabled={isLoading}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Refresh</span>
+              </Button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/revision"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-sm)] bg-violet px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-violet-hover"
-            >
-              <CalendarClock className="h-4 w-4" aria-hidden="true" />
-              <span>Open Revision Queue</span>
-            </Link>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadDashboard()}
-              disabled={isLoading}
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>Refresh</span>
-            </Button>
-          </div>
+          <StudyMascot
+            data={data}
+            isLoading={isLoading}
+            hasError={Boolean(errorMessage)}
+          />
         </div>
       </Card>
 
