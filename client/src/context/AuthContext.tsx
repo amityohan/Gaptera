@@ -9,7 +9,13 @@ import {
 } from 'react';
 import { ApiError } from '../services/api';
 import * as authService from '../services/auth.service';
-import type { LoginPayload, RegisterPayload, User } from '../types/api';
+import type {
+  GoogleAuthPayload,
+  GoogleLinkPayload,
+  LoginPayload,
+  RegisterPayload,
+  User,
+} from '../types/api';
 
 export interface AuthContextValue {
   user: User | null;
@@ -18,6 +24,8 @@ export interface AuthContextValue {
   sessionError: string | null;
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
+  loginWithGoogle: (payload: GoogleAuthPayload) => Promise<User>;
+  linkGoogle: (payload: GoogleLinkPayload) => Promise<User>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<User | null>;
 }
@@ -87,6 +95,26 @@ export function AuthProvider({
     [],
   );
 
+  const loginWithGoogle = useCallback(
+    async (payload: GoogleAuthPayload): Promise<User> => {
+      const response = await authService.authenticateWithGoogle(payload);
+      setUser(response.user);
+      setSessionError(null);
+      return response.user;
+    },
+    [],
+  );
+
+  const linkGoogle = useCallback(
+    async (payload: GoogleLinkPayload): Promise<User> => {
+      const response = await authService.linkGoogleAccount(payload);
+      setUser(response.user);
+      setSessionError(null);
+      return response.user;
+    },
+    [],
+  );
+
   const logout = useCallback(async (): Promise<void> => {
     try {
       await authService.logout();
@@ -106,10 +134,22 @@ export function AuthProvider({
       sessionError,
       login,
       register,
+      loginWithGoogle,
+      linkGoogle,
       logout,
       refreshSession,
     }),
-    [user, isLoading, sessionError, login, register, logout, refreshSession],
+    [
+      user,
+      isLoading,
+      sessionError,
+      login,
+      register,
+      loginWithGoogle,
+      linkGoogle,
+      logout,
+      refreshSession,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

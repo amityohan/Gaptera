@@ -44,7 +44,10 @@ export interface PublicUserOnboarding {
 export interface IUser {
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash?: string;
+  googleId?: string;
+  avatarUrl?: string | null;
+  emailVerified?: boolean;
   onboarding?: IUserOnboarding;
   createdAt: Date;
   updatedAt: Date;
@@ -54,6 +57,10 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
+  hasPassword: boolean;
+  googleConnected: boolean;
+  emailVerified: boolean;
+  avatarUrl: string | null;
   createdAt: string;
 }
 
@@ -109,8 +116,26 @@ const userSchema = new Schema<IUser>(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
       select: false,
+    },
+    googleId: {
+      type: String,
+      required: false,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    avatarUrl: {
+      type: String,
+      required: false,
+      default: null,
+      trim: true,
+      maxlength: 2048,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
     },
     onboarding: {
       type: onboardingSchema,
@@ -131,6 +156,10 @@ export function toPublicUser(user: HydratedDocument<IUser>): PublicUser {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    hasPassword: Boolean(user.passwordHash),
+    googleConnected: Boolean(user.googleId),
+    emailVerified: Boolean(user.emailVerified),
+    avatarUrl: user.avatarUrl ?? null,
     createdAt: user.createdAt.toISOString(),
   };
 }

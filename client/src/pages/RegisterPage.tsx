@@ -1,5 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import {
+  GoogleSignInButton,
+  isGoogleAuthClientConfigured,
+} from '../components/auth/GoogleSignInButton';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { useAuth } from '../hooks/useAuth';
@@ -15,8 +19,9 @@ const MAX_PASSWORD_BYTES = 72;
 export function RegisterPage() {
   useDocumentTitle('Create account');
 
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
+  const showGoogleAuth = isGoogleAuthClientConfigured();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -118,6 +123,13 @@ export function RegisterPage() {
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    setFieldErrors({});
+    setFormError(null);
+    await loginWithGoogle({ credential });
+    navigate('/', { replace: true });
+  };
+
   return (
     <section aria-labelledby="register-heading">
       <div className="mb-6">
@@ -132,15 +144,38 @@ export function RegisterPage() {
         </p>
       </div>
 
-      <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
-        {formError && (
-          <div
-            role="alert"
-            className="rounded-[var(--radius-sm)] border border-coral-border bg-surface-coral px-3.5 py-2.5 text-sm font-medium text-coral-ink"
-          >
-            {formError}
+      {formError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-[var(--radius-sm)] border border-coral-border bg-surface-coral px-3.5 py-2.5 text-sm font-medium text-coral-ink"
+        >
+          {formError}
+        </div>
+      )}
+
+      {showGoogleAuth && (
+        <div className="mb-5 space-y-4">
+          <GoogleSignInButton
+            purpose="login"
+            disabled={isSubmitting}
+            onCredential={handleGoogleCredential}
+            onError={(message) => {
+              setFieldErrors({});
+              setFormError(message);
+            }}
+          />
+
+          <div className="relative flex items-center" role="separator">
+            <div className="flex-1 border-t border-border-subtle" />
+            <span className="px-3 text-xs font-medium text-text-muted">
+              or continue with email
+            </span>
+            <div className="flex-1 border-t border-border-subtle" />
           </div>
-        )}
+        </div>
+      )}
+
+      <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
 
         <FormField
           ref={nameRef}

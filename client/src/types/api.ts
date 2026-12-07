@@ -12,6 +12,10 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  hasPassword?: boolean;
+  googleConnected?: boolean;
+  emailVerified?: boolean;
+  avatarUrl?: string | null;
   createdAt: string;
 }
 
@@ -33,6 +37,20 @@ export interface RegisterPayload {
 export interface LoginPayload {
   email: string;
   password: string;
+}
+
+export interface GoogleAttemptResponse {
+  nonce: string;
+  expiresInSeconds: number;
+}
+
+export interface GoogleAuthPayload {
+  credential: string;
+}
+
+export interface GoogleLinkPayload {
+  credential: string;
+  currentPassword: string;
 }
 
 export interface ApiErrorPayload {

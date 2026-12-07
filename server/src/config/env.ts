@@ -131,6 +131,7 @@ const structuringLeaseMs = parsePositiveInt(
   DEFAULT_STRUCTURING_LEASE_MS,
 );
 const geminiApiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+const googleClientId = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
 const geminiModelFast =
   (process.env.GEMINI_MODEL_FAST ?? DEFAULT_GEMINI_MODEL_FAST).trim() ||
   DEFAULT_GEMINI_MODEL_FAST;
@@ -268,6 +269,9 @@ export const env = {
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
   authCookieName: process.env.AUTH_COOKIE_NAME ?? 'gaptera_token',
+  oauthAttemptCookieName:
+    process.env.OAUTH_ATTEMPT_COOKIE_NAME ?? 'gaptera_oauth_attempt',
+  googleClientId,
   bcryptSaltRounds: nodeEnv === 'test' ? 4 : 12,
   materialsStorageDir,
   materialsTempDir,

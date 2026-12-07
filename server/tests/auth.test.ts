@@ -70,6 +70,10 @@ describe('Authentication API (/api/auth)', () => {
           id: '507f1f77bcf86cd799439011',
           name: 'Sam Miller',
           email: 'sam@gaptera.dev',
+          hasPassword: true,
+          googleConnected: false,
+          emailVerified: false,
+          avatarUrl: null,
           createdAt: '2026-11-29T00:00:00.000Z',
         },
       });
@@ -227,6 +231,10 @@ describe('Authentication API (/api/auth)', () => {
           id: '507f1f77bcf86cd799439011',
           name: 'Sam Miller',
           email: 'sam@gaptera.dev',
+          hasPassword: true,
+          googleConnected: false,
+          emailVerified: false,
+          avatarUrl: null,
           createdAt: '2026-11-29T00:00:00.000Z',
         },
       });
@@ -278,7 +286,9 @@ describe('Authentication API (/api/auth)', () => {
   describe('GET /api/auth/me', () => {
     it('returns the authenticated user when presented with a valid JWT cookie', async () => {
       const mockUser = makeMockUser();
-      vi.spyOn(User, 'findById').mockResolvedValue(mockUser);
+      vi.spyOn(User, 'findById').mockReturnValue({
+        select: vi.fn().mockResolvedValue(mockUser),
+      } as unknown as ReturnType<typeof User.findById>);
       const token = signAuthToken('507f1f77bcf86cd799439011');
 
       const response = await request(app)
@@ -291,6 +301,10 @@ describe('Authentication API (/api/auth)', () => {
           id: '507f1f77bcf86cd799439011',
           name: 'Sam Miller',
           email: 'sam@gaptera.dev',
+          hasPassword: true,
+          googleConnected: false,
+          emailVerified: false,
+          avatarUrl: null,
           createdAt: '2026-11-29T00:00:00.000Z',
         },
       });
@@ -319,7 +333,9 @@ describe('Authentication API (/api/auth)', () => {
     });
 
     it('returns 401 when the user no longer exists in the database', async () => {
-      vi.spyOn(User, 'findById').mockResolvedValue(null);
+      vi.spyOn(User, 'findById').mockReturnValue({
+        select: vi.fn().mockResolvedValue(null),
+      } as unknown as ReturnType<typeof User.findById>);
       const token = signAuthToken('507f1f77bcf86cd799439011');
 
       const response = await request(app)
