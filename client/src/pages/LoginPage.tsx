@@ -1,5 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import {
+  GoogleSignInButton,
+  isGoogleAuthClientConfigured,
+} from '../components/auth/GoogleSignInButton';
 import { Button } from '../components/ui/Button';
 import { FormField } from '../components/ui/FormField';
 import { useAuth } from '../hooks/useAuth';
@@ -30,9 +34,10 @@ function getSafeRedirectTarget(state: unknown): string {
 export function LoginPage() {
   useDocumentTitle('Sign in');
 
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const showGoogleAuth = isGoogleAuthClientConfigured();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -102,6 +107,14 @@ export function LoginPage() {
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    setFieldErrors({});
+    setFormError(null);
+    await loginWithGoogle({ credential });
+    const target = getSafeRedirectTarget(location.state);
+    navigate(target, { replace: true });
+  };
+
   return (
     <section aria-labelledby="login-heading">
       <div className="mb-7">
@@ -116,15 +129,38 @@ export function LoginPage() {
         </p>
       </div>
 
-      <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
-        {formError && (
-          <div
-            role="alert"
-            className="rounded-[var(--radius-sm)] border border-coral-border bg-surface-coral px-3.5 py-2.5 text-sm font-medium text-coral-ink"
-          >
-            {formError}
+      {formError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-[var(--radius-sm)] border border-coral-border bg-surface-coral px-3.5 py-2.5 text-sm font-medium text-coral-ink"
+        >
+          {formError}
+        </div>
+      )}
+
+      {showGoogleAuth && (
+        <div className="mb-5 space-y-4">
+          <GoogleSignInButton
+            purpose="login"
+            disabled={isSubmitting}
+            onCredential={handleGoogleCredential}
+            onError={(message) => {
+              setFieldErrors({});
+              setFormError(message);
+            }}
+          />
+
+          <div className="relative flex items-center" role="separator">
+            <div className="flex-1 border-t border-border-subtle" />
+            <span className="px-3 text-xs font-medium text-text-muted">
+              or continue with email
+            </span>
+            <div className="flex-1 border-t border-border-subtle" />
           </div>
-        )}
+        </div>
+      )}
+
+      <form method="post" noValidate onSubmit={handleSubmit} className="space-y-4">
 
         <FormField
           ref={emailRef}

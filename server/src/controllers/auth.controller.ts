@@ -5,6 +5,14 @@ import {
   loginUser,
   registerUser,
 } from '../services/auth.service.js';
+import {
+  authenticateWithGoogle,
+  createGoogleAuthAttempt,
+  getClearOAuthAttemptCookieOptions,
+  getOAuthAttemptCookieOptions,
+  linkGoogleAccount,
+  type GoogleIdTokenVerifier,
+} from '../services/googleAuth.service.js';
 import { AppError } from '../utils/appError.js';
 import {
   getAuthCookieOptions,
@@ -35,8 +43,15 @@ export async function login(req: Request, res: Response): Promise<void> {
   res.status(200).json({ user });
 }
 
-export function logout(_req: Request, res: Response): void {
+export function logout(req: Request, res: Response): void {
   res.clearCookie(env.authCookieName, getClearAuthCookieOptions());
+  const cookies = req.cookies as Record<string, unknown> | undefined;
+  if (cookies && cookies[env.oauthAttemptCookieName]) {
+    res.clearCookie(
+      env.oauthAttemptCookieName,
+      getClearOAuthAttemptCookieOptions(),
+    );
+  }
   res.status(200).json({ message: 'Logged out' });
 }
 
@@ -47,4 +62,104 @@ export async function me(req: Request, res: Response): Promise<void> {
 
   const user = await getCurrentUser(req.userId);
   res.status(200).json({ user });
+}
+
+export function createAuthController(googleVerifier?: GoogleIdTokenVerifier) {
+  return {
+    register,
+    login,
+    logout,
+    me,
+
+    async googleAttempt(_req: Request, res: Response): Promise<void> {
+      const attempt = await createGoogleAuthAttempt({ purpose: 'login' });
+      res.cookie(
+        env.oauthAttemptCookieName,
+        attempt.signedCookieValue,
+        getOAuthAttemptCookieOptions(),
+      );
+      res.status(200).json({
+        nonce: attempt.nonce,
+        expiresInSeconds: attempt.expiresInSeconds,
+      });
+    },
+
+    async googleAuth(req: Request, res: Response): Promise<void> {
+      const body = getRequestBody(req);
+      const signedAttemptCookie = (
+        req.cookies as Record<string, unknown> | undefined
+      )?.[env.oauthAttemptCookieName];
+
+      try {
+        const user = await authenticateWithGoogle({
+          credential: body.credential,
+          signedAttemptCookie,
+          verifier: googleVerifier,
+        });
+        const token = signAuthToken(user.id);
+        res.clearCookie(
+          env.oauthAttemptCookieName,
+          getClearOAuthAttemptCookieOptions(),
+        );
+        res.cookie(env.authCookieName, token, getAuthCookieOptions());
+        res.status(200).json({ user });
+      } catch (error) {
+        res.clearCookie(
+          env.oauthAttemptCookieName,
+          getClearOAuthAttemptCookieOptions(),
+        );
+        throw error;
+      }
+    },
+
+    async googleLinkAttempt(req: Request, res: Response): Promise<void> {
+      if (!req.userId) {
+        throw new AppError(401, 'Authentication required');
+      }
+      const attempt = await createGoogleAuthAttempt({
+        purpose: 'link',
+        userId: req.userId,
+      });
+      res.cookie(
+        env.oauthAttemptCookieName,
+        attempt.signedCookieValue,
+        getOAuthAttemptCookieOptions(),
+      );
+      res.status(200).json({
+        nonce: attempt.nonce,
+        expiresInSeconds: attempt.expiresInSeconds,
+      });
+    },
+
+    async googleLink(req: Request, res: Response): Promise<void> {
+      if (!req.userId) {
+        throw new AppError(401, 'Authentication required');
+      }
+      const body = getRequestBody(req);
+      const signedAttemptCookie = (
+        req.cookies as Record<string, unknown> | undefined
+      )?.[env.oauthAttemptCookieName];
+
+      try {
+        const user = await linkGoogleAccount({
+          userId: req.userId,
+          currentPassword: body.currentPassword,
+          credential: body.credential,
+          signedAttemptCookie,
+          verifier: googleVerifier,
+        });
+        res.clearCookie(
+          env.oauthAttemptCookieName,
+          getClearOAuthAttemptCookieOptions(),
+        );
+        res.status(200).json({ user });
+      } catch (error) {
+        res.clearCookie(
+          env.oauthAttemptCookieName,
+          getClearOAuthAttemptCookieOptions(),
+        );
+        throw error;
+      }
+    },
+  };
 }

@@ -21,11 +21,21 @@ export function errorMiddleware(
     res.status(error.statusCode).json({
       error: error.message,
       ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+      ...(error.code ? { code: error.code } : {}),
     });
     return;
   }
 
   if (isDuplicateKeyError(error)) {
+    const keyPattern = (error as { keyPattern?: Record<string, unknown> })
+      .keyPattern;
+    if (keyPattern && 'googleId' in keyPattern) {
+      res.status(409).json({
+        error: 'This Google account is already linked to another Gaptera account',
+        code: 'GOOGLE_ACCOUNT_CONFLICT',
+      });
+      return;
+    }
     res.status(409).json({ error: 'An account with this email already exists' });
     return;
   }

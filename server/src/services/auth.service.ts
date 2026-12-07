@@ -122,7 +122,7 @@ export async function loginUser(
 }
 
 export async function getCurrentUser(userId: string): Promise<PublicUser> {
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select('+passwordHash');
   if (!user) {
     throw new AppError(401, 'User account is no longer available');
   }

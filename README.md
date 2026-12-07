@@ -104,6 +104,8 @@ npm run test:server:learning
 npx --workspace=server vitest run tests/palaceAssignment.test.ts
 npx --workspace=server vitest run tests/revisionAndGlobalLearning.test.ts
 npx --workspace=server vitest run tests/subjects.test.ts
+npx --workspace=server vitest run tests/auth.test.ts tests/googleAuth.test.ts
+npx --workspace=client vitest run src/test/GoogleAuth.test.tsx
 ```
 
 ### Database Integration Tests (`gaptera_test`)

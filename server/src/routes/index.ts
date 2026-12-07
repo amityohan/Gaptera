@@ -1,7 +1,8 @@
 import { Router } from 'express';
+import type { GoogleIdTokenVerifier } from '../services/googleAuth.service.js';
 import type { LearningSessionService } from '../services/learning/learningSession.service.js';
 import type { ContentStructuringService } from '../services/structuring/contentStructuring.service.js';
-import authRoutes from './auth.routes.js';
+import { createAuthRoutes } from './auth.routes.js';
 import healthRoutes from './health.routes.js';
 import { createLearningRoutes } from './learning.routes.js';
 import { createLearningSessionRoutes } from './learningSession.routes.js';
@@ -12,6 +13,7 @@ import subjectRoutes from './subject.routes.js';
 export interface ApiRouterDependencies {
   structuringService?: ContentStructuringService;
   learningSessionService?: LearningSessionService;
+  googleIdTokenVerifier?: GoogleIdTokenVerifier;
 }
 
 export function createApiRouter(
@@ -20,7 +22,7 @@ export function createApiRouter(
   const apiRouter = Router();
 
   apiRouter.use('/health', healthRoutes);
-  apiRouter.use('/auth', authRoutes);
+  apiRouter.use('/auth', createAuthRoutes(deps.googleIdTokenVerifier));
   apiRouter.use(
     '/materials',
     createMaterialRoutes(deps.structuringService, deps.learningSessionService),

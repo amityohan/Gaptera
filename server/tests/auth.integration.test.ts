@@ -141,8 +141,9 @@ describe('Authentication real-MongoDB integration', () => {
     );
     expect(stored).not.toBeNull();
     expect(stored?.email).toBe(email);
+    expect(stored?.passwordHash).toBeTruthy();
     expect(stored?.passwordHash).not.toBe(password);
-    expect(await bcrypt.compare(password, stored!.passwordHash)).toBe(true);
+    expect(await bcrypt.compare(password, stored!.passwordHash!)).toBe(true);
   });
 
   it('enforces MongoDB unique email index and returns HTTP 409 on duplicate registration', async () => {

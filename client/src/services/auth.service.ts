@@ -1,5 +1,8 @@
 import type {
   AuthResponse,
+  GoogleAttemptResponse,
+  GoogleAuthPayload,
+  GoogleLinkPayload,
   LoginPayload,
   LogoutResponse,
   RegisterPayload,
@@ -15,6 +18,36 @@ export function register(payload: RegisterPayload): Promise<AuthResponse> {
 
 export function login(payload: LoginPayload): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createGoogleAuthAttempt(): Promise<GoogleAttemptResponse> {
+  return apiRequest<GoogleAttemptResponse>('/auth/google/attempt', {
+    method: 'POST',
+  });
+}
+
+export function authenticateWithGoogle(
+  payload: GoogleAuthPayload,
+): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/google', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createGoogleLinkAttempt(): Promise<GoogleAttemptResponse> {
+  return apiRequest<GoogleAttemptResponse>('/auth/google/link/attempt', {
+    method: 'POST',
+  });
+}
+
+export function linkGoogleAccount(
+  payload: GoogleLinkPayload,
+): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/google/link', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

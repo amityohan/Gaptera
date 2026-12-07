@@ -11,6 +11,10 @@ export type AppDependencies = ApiRouterDependencies;
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
 
+  if (env.isProduction) {
+    app.set('trust proxy', 1);
+  }
+
   app.use(
     cors({
       origin: env.clientOrigin,
