@@ -20,6 +20,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { EvaluationResultsView } from '../components/learning/EvaluationResultsView';
 import { VoiceExplanationControls } from '../components/learning/VoiceExplanationControls';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -71,6 +72,7 @@ export function LearningSessionPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { notifyAction } = useOnboarding();
 
   const rawReturnTo = searchParams.get('returnTo');
   const validatedReturnTarget = (() => {
@@ -262,6 +264,13 @@ export function LearningSessionPage() {
         clearLearningDraft(user.id, session.id);
       }
       setSession(response.session);
+      if (response.session.status === 'completed') {
+        notifyAction(
+          validatedReturnTarget?.kind === 'revision'
+            ? 'revision_completed'
+            : 'feynman_evaluated',
+        );
+      }
     } catch (error) {
       if (!isMountedRef.current) {
         return;
@@ -599,14 +608,16 @@ export function LearningSessionPage() {
               ) : null}
             </Card>
           ) : session.status === 'completed' && session.evaluation ? (
-            <EvaluationResultsView
-              session={session}
-              evaluation={session.evaluation}
-              isStartingAnother={isStartingAnother}
-              startAnotherError={startAnotherError}
-              onStartAnotherSession={() => void handleStartAnotherSession()}
-              returnDestination={validatedReturnTarget}
-            />
+            <div data-tour-id="feynman-evaluation-feedback">
+              <EvaluationResultsView
+                session={session}
+                evaluation={session.evaluation}
+                isStartingAnother={isStartingAnother}
+                startAnotherError={startAnotherError}
+                onStartAnotherSession={() => void handleStartAnotherSession()}
+                returnDestination={validatedReturnTarget}
+              />
+            </div>
           ) : session.status === 'failed' ? (
             <Card className="border-coral-border bg-surface-coral p-6 sm:p-8">
               <div className="flex items-start gap-3">
@@ -719,6 +730,7 @@ export function LearningSessionPage() {
 
                   <textarea
                     id={textareaId}
+                    data-tour-id="feynman-explanation-input"
                     name="explanation"
                     rows={10}
                     required

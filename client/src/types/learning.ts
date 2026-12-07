@@ -259,6 +259,7 @@ export interface PublicLearningSession {
 export interface CreateLearningSessionPayload {
   topicId?: string;
   conceptId?: string;
+  sessionPurpose?: 'learning' | 'revision';
 }
 
 export interface LearningSessionResponse {

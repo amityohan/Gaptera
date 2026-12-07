@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -45,6 +46,7 @@ const STATUS_BADGE_MAP: Record<
 export function RevisionPage() {
   useDocumentTitle('Revision');
   const navigate = useNavigate();
+  const { notifyAction } = useOnboarding();
 
   const [data, setData] = useState<GlobalRevisionQueueResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,7 +108,9 @@ export function RevisionPage() {
     try {
       const { session } = await createLearningSession(materialId, {
         conceptId,
+        sessionPurpose: 'revision',
       });
+      notifyAction('revision_practice_started');
       navigate(
         `/learn/session/${encodeURIComponent(session.id)}?returnTo=${encodeURIComponent('/revision')}`,
       );
@@ -160,6 +164,7 @@ export function RevisionPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            data-tour-id="revision-practice-btn"
             variant="primary"
             size="sm"
             disabled={startingConceptId !== null}
@@ -232,6 +237,7 @@ export function RevisionPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            data-tour-id="revision-practice-btn"
             variant="primary"
             size="sm"
             disabled={startingConceptId !== null}
@@ -281,7 +287,10 @@ export function RevisionPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <Card className="border-violet-border bg-hero p-5 sm:p-6">
+      <Card
+        data-tour-id="revision-queue-overview"
+        className="border-violet-border bg-hero p-5 sm:p-6"
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-violet-border bg-surface-violet text-violet-ink">

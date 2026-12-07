@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { GapteraLogo } from '../../assets/GapteraLogo';
 import { ACCENT_STYLES } from '../../utils/accentStyles';
 import { NAV_ITEMS } from './navigationConfig';
@@ -27,7 +27,13 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           collapsed ? 'justify-center px-2' : 'justify-between px-4'
         }`}
       >
-        <GapteraLogo compact={collapsed} />
+        <Link
+          to="/"
+          aria-label="Go to Dashboard"
+          className="min-w-0 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet"
+        >
+          <GapteraLogo compact={collapsed} />
+        </Link>
         {!collapsed && (
           <button
             type="button"
@@ -59,11 +65,16 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const accent = ACCENT_STYLES[item.accent];
+          const tourId =
+            item.path === '/'
+              ? 'nav-dashboard'
+              : `nav-${item.path.replace(/^\//, '')}`;
           return (
             <NavLink
               key={item.path}
               to={item.path}
               end={item.path === '/'}
+              data-tour-id={tourId}
               aria-label={collapsed ? item.label : undefined}
               className={({ isActive }) =>
                 `group relative flex items-center gap-3 rounded-[var(--radius-sm)] border px-3 py-2.5 text-sm font-medium transition-all duration-150 ${

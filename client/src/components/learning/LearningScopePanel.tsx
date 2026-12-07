@@ -501,6 +501,7 @@ export function LearningScopePanel({
               </div>
 
               <Button
+                data-tour-id="feynman-start-learning-btn"
                 variant="primary"
                 size="md"
                 disabled={!selectedScope || isStarting}

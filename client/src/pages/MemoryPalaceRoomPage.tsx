@@ -24,6 +24,7 @@ import {
 } from 'react-router';
 import { ConceptLandmarkPanel } from '../components/palace/ConceptLandmarkPanel';
 import { CustomizeObjectPanel } from '../components/palace/CustomizeObjectPanel';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import type { PalaceInteractionMode } from '../components/palace/LandmarkMeshes';
 import { MemoryPalaceScene } from '../components/palace/MemoryPalaceScene';
 import { RoomEnvironmentPicker } from '../components/palace/RoomEnvironmentPicker';
@@ -106,6 +107,7 @@ function useIsDarkTheme(): boolean {
 }
 
 export function MemoryPalaceRoomPage() {
+  const { notifyAction } = useOnboarding();
   const { materialId } = useParams<{ materialId: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -428,6 +430,7 @@ export function MemoryPalaceRoomPage() {
         const refreshed = await listMaterialPalaceAssignments(materialId);
         if (!isMountedRef.current) return false;
         setAssignments(refreshed.assignments);
+        notifyAction('palace_assigned');
         return true;
       } catch (error) {
         if (!isMountedRef.current) return false;
@@ -1007,7 +1010,10 @@ export function MemoryPalaceRoomPage() {
             </div>
 
             {/* Right Column: Contextual Panel + Summary / Accessible List */}
-            <div className="space-y-4 lg:col-span-4">
+            <div
+              data-tour-id="palace-assignment-panel"
+              className="space-y-4 lg:col-span-4"
+            >
               {mode === 'customize' ? (
                 <>
                   <CustomizeObjectPanel

@@ -37,6 +37,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenMobileMenu}
+          data-tour-id="mobile-menu-trigger"
           aria-label="Open navigation menu"
           aria-expanded={mobileMenuOpen}
           aria-controls={drawerId}

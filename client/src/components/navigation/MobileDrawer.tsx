@@ -1,6 +1,6 @@
 import { LogOut, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { GapteraLogo } from '../../assets/GapteraLogo';
 import { useAuth } from '../../hooks/useAuth';
 import { ACCENT_STYLES } from '../../utils/accentStyles';
@@ -56,7 +56,14 @@ export function MobileDrawer({ id, open, onClose }: MobileDrawerProps) {
     >
       <div className="flex h-full flex-col">
         <div className="flex h-16 items-center justify-between border-b border-border-subtle px-4">
-          <GapteraLogo />
+          <Link
+            to="/"
+            onClick={onClose}
+            aria-label="Go to Dashboard"
+            className="min-w-0 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet"
+          >
+            <GapteraLogo />
+          </Link>
           <button
             type="button"
             autoFocus

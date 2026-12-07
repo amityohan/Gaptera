@@ -26,6 +26,7 @@ import { DeleteMaterialDialog } from '../components/materials/DeleteMaterialDial
 import { ExtractedTextViewer } from '../components/materials/ExtractedTextViewer';
 import { MaterialStatusBadge } from '../components/materials/MaterialStatusBadge';
 import { ProcessingControlPanel } from '../components/materials/ProcessingControlPanel';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -51,6 +52,7 @@ export function MaterialDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { notifyAction } = useOnboarding();
 
   const rawPageParam = searchParams.get('page');
   const requestedPage = rawPageParam ? Number(rawPageParam) : undefined;
@@ -534,6 +536,7 @@ export function MaterialDetailPage() {
                     <button
                       key={tab.id}
                       id={`material-tab-${tab.id}`}
+                      data-tour-id={tab.id === 'learn' ? 'start-feynman-btn' : undefined}
                       type="button"
                       role="tab"
                       aria-selected={isSelected}
@@ -635,10 +638,15 @@ export function MaterialDetailPage() {
                 onRefreshStatus={() => void loadMaterial()}
               />
 
-              <StructuringControlPanel
-                material={material}
-                onStructuringComplete={() => void loadMaterial()}
-              />
+              <div data-tour-id="material-structure-btn">
+                <StructuringControlPanel
+                  material={material}
+                  onStructuringComplete={() => {
+                    notifyAction('structure_completed');
+                    void loadMaterial();
+                  }}
+                />
+              </div>
 
               {material.status === 'ready' ? (
                 <ExtractedTextViewer

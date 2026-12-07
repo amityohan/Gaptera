@@ -197,7 +197,7 @@ export function CustomizeObjectPanel({
         </div>
       </div>
 
-      <div className="space-y-4 p-4 sm:p-5">
+      <div data-tour-id="palace-assign-form" className="space-y-4 p-4 sm:p-5">
         {/* Searchable concept list (titles only — never reveals full definitions) */}
         <div className="space-y-2">
           <label

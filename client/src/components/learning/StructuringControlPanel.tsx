@@ -480,6 +480,7 @@ export function StructuringControlPanel({
                 </Button>
               ) : (
                 <Button
+                  data-tour-id="material-structure-action-btn"
                   variant="primary"
                   size="md"
                   disabled={isStarting}

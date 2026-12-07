@@ -364,6 +364,7 @@ export function MemoryPalacePage() {
                       <div className="border-t border-border-subtle bg-surface-elevated/50 px-5 py-3.5">
                         <Link
                           to={`/memory-palace/${material.id}`}
+                          data-tour-id="palace-open-room-btn"
                           className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-violet px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-hover"
                         >
                           <Compass className="h-4 w-4" aria-hidden="true" />

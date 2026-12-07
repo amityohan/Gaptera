@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DeleteMaterialDialog } from '../components/materials/DeleteMaterialDialog';
 import { MaterialCard } from '../components/materials/MaterialCard';
 import { UploadMaterialDialog } from '../components/materials/UploadMaterialDialog';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -29,6 +30,7 @@ interface FeedbackBanner {
 
 export function MaterialsPage() {
   useDocumentTitle('My Materials');
+  const { notifyAction } = useOnboarding();
 
   const [materials, setMaterials] = useState<PublicMaterial[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,6 +85,7 @@ export function MaterialsPage() {
   }, [fetchMaterials]);
 
   const handleUploaded = async (uploaded: PublicMaterial) => {
+    notifyAction('material_uploaded');
     setFeedback({
       tone: 'success',
       message: `Uploaded "${uploaded.originalFileName}" to your study library.`,
@@ -217,7 +220,7 @@ export function MaterialsPage() {
             ) : null}
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0" data-tour-id="materials-upload-btn">
             <Button
               variant="primary"
               onClick={() => setUploadDialogOpen(true)}
@@ -329,17 +332,21 @@ export function MaterialsPage() {
       ) : (
         <section aria-label="Uploaded materials">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {materials.map((material) => (
-              <MaterialCard
+            {materials.map((material, idx) => (
+              <div
                 key={material.id}
-                material={material}
-                isDownloading={downloadingId === material.id}
-                onDownload={(item) => void handleDownload(item)}
-                onRequestDelete={(item) => {
-                  setDeleteError(null);
-                  setMaterialToDelete(item);
-                }}
-              />
+                data-tour-id={idx === 0 ? 'material-open-card' : undefined}
+              >
+                <MaterialCard
+                  material={material}
+                  isDownloading={downloadingId === material.id}
+                  onDownload={(item) => void handleDownload(item)}
+                  onRequestDelete={(item) => {
+                    setDeleteError(null);
+                    setMaterialToDelete(item);
+                  }}
+                />
+              </div>
             ))}
           </div>
         </section>
