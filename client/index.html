@@ -3,12 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
     <script>
       try {
         var storedScheme = localStorage.getItem('color-scheme');
         if (storedScheme === 'light' || storedScheme === 'dark') {
           document.querySelector('meta[name="color-scheme"]').content = storedScheme;
+        } else {
+          var isAuthRoute =
+            window.location.pathname === '/login' ||
+            window.location.pathname === '/register';
+          document.querySelector('meta[name="color-scheme"]').content = isAuthRoute
+            ? 'dark'
+            : 'light';
         }
       } catch (e) {}
     </script>

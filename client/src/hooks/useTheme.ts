@@ -4,15 +4,6 @@ export type ThemeScheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'color-scheme';
 
-function getSystemScheme(): ThemeScheme {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return 'light';
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
-}
-
 function readStoredScheme(): ThemeScheme | null {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
@@ -22,35 +13,27 @@ function readStoredScheme(): ThemeScheme | null {
   }
 }
 
-function syncMetaColorScheme(stored: ThemeScheme | null): void {
+function syncMetaColorScheme(scheme: ThemeScheme): void {
   const meta = document.querySelector<HTMLMetaElement>(
     'meta[name="color-scheme"]',
   );
   if (meta) {
-    meta.content = stored ?? 'light dark';
+    meta.content = scheme;
   }
 }
 
-export function useTheme() {
+export function useTheme(defaultScheme: ThemeScheme = 'light') {
   const [storedTheme, setStoredTheme] = useState<ThemeScheme | null>(() =>
     readStoredScheme(),
   );
-  const [systemTheme, setSystemTheme] = useState<ThemeScheme>(() =>
-    getSystemScheme(),
-  );
 
-  const resolvedTheme: ThemeScheme = storedTheme ?? systemTheme;
+  const resolvedTheme: ThemeScheme = storedTheme ?? defaultScheme;
 
   useEffect(() => {
-    syncMetaColorScheme(storedTheme);
-  }, [storedTheme]);
+    syncMetaColorScheme(resolvedTheme);
+  }, [resolvedTheme]);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      setSystemTheme(event.matches ? 'dark' : 'light');
-    };
-
     const handleStorageChange = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return;
       const next =
@@ -60,38 +43,24 @@ export function useTheme() {
       setStoredTheme(next);
     };
 
-    mediaQuery.addEventListener('change', handleMediaChange);
     window.addEventListener('storage', handleStorageChange);
-
     return () => {
-      mediaQuery.removeEventListener('change', handleMediaChange);
       window.removeEventListener('storage', handleStorageChange);
     };
   }, []);
 
   const toggleTheme = useCallback(() => {
-    const currentSystem = getSystemScheme();
-    const currentResolved = readStoredScheme() ?? currentSystem;
+    const currentResolved = readStoredScheme() ?? defaultScheme;
     const target: ThemeScheme = currentResolved === 'dark' ? 'light' : 'dark';
 
-    if (target === currentSystem) {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // Ignore storage restrictions; still apply scheme to meta.
-      }
-      setStoredTheme(null);
-      syncMetaColorScheme(null);
-    } else {
-      try {
-        localStorage.setItem(STORAGE_KEY, target);
-      } catch {
-        // Ignore storage restrictions; still apply scheme to meta.
-      }
-      setStoredTheme(target);
-      syncMetaColorScheme(target);
+    try {
+      localStorage.setItem(STORAGE_KEY, target);
+    } catch {
+      // Ignore storage restrictions; still apply scheme to meta.
     }
-  }, []);
+    setStoredTheme(target);
+    syncMetaColorScheme(target);
+  }, [defaultScheme]);
 
   return {
     resolvedTheme,

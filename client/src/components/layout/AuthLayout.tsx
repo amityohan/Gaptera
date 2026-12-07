@@ -17,14 +17,14 @@ export function AuthLayout() {
       {/* Mobile & tablet compact header */}
       <header className="flex h-16 shrink-0 items-center justify-between border-b border-border-subtle bg-canvas/95 px-4 sm:px-6 lg:hidden">
         <GapteraLogo />
-        <ThemeToggle />
+        <ThemeToggle defaultScheme="dark" />
       </header>
 
       {/* Right 45% calm centered authentication form panel */}
       <div className="relative flex flex-1 flex-col bg-canvas lg:w-[45%] lg:overflow-y-auto">
         {/* Desktop top-right theme toggle */}
         <div className="hidden lg:flex lg:justify-end lg:px-8 lg:pt-6">
-          <ThemeToggle />
+          <ThemeToggle defaultScheme="dark" />
         </div>
 
         <main className="flex flex-1 flex-col items-center justify-center px-5 py-8 sm:px-8 lg:px-12 lg:py-6">
