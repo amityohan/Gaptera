@@ -323,6 +323,7 @@ describe('Phase 6A Feynman Learning Engine & Evaluation (unit)', () => {
           standardModelId: 'gemini-3.8-flash',
         }),
         () => new Date('2026-12-06T00:00:00.000Z'),
+        null,
       );
 
       const result = await evaluator.evaluateExplanation({

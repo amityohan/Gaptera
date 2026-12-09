@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "migrate:visual-occurrences": "tsx src/migrations/migrateVisualOccurrenceIdentity.ts",
+    "diagnostics:ai-usage": "tsx src/scripts/aiUsageDiagnostics.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:gemini": "vitest run tests/geminiClient.test.ts tests/aiBudgetAndPricing.test.ts tests/durableBudgetGuard.test.ts tests/geminiStructuringProvider.test.ts",

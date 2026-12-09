@@ -266,6 +266,11 @@ export interface ContentStructuringInput {
   userId?: string;
   generationVersion?: number;
   profile?: StructuringProfileConfig;
+  /**
+   * When true (explicit fresh regeneration), bypasses persistent stage cache reads
+   * so Gemini produces fresh output while still updating the cache with the validated result.
+   */
+  bypassCache?: boolean;
   signal?: AbortSignal;
   onProgress?: (event: StructuringProgressEvent) => Promise<void> | void;
 }

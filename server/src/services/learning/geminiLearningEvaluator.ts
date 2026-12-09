@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Type, type Schema } from '@google/genai';
 import { Types } from 'mongoose';
 import { resolveModelPricing } from '../../config/aiPricing.js';
@@ -7,6 +8,7 @@ import {
 } from '../../config/structuringProfiles.js';
 import {
   AiUsageRecord,
+  type AiUsageCacheStatus,
   type AiUsageOutcome,
 } from '../../models/aiUsageRecord.model.js';
 import type {
@@ -24,7 +26,16 @@ import {
   type GeminiClient,
 } from '../ai/geminiClient.js';
 import { modelRouter, type ModelRouter } from '../ai/modelRouter.js';
+import {
+  reserveDailyAiQuota,
+  type DailyQuotaReservation,
+} from '../ai/quotaGuard.service.js';
+import {
+  stageCacheService,
+  type StageCacheService,
+} from '../structuring/stageCache.service.js';
 import { ContentStructuringError } from '../structuring/structuring.types.js';
+import { estimateTokensConservatively } from '../structuring/textPreprocessor.js';
 import { computeGroundedEvaluationScores } from './evaluationScoring.js';
 import {
   LearningEvaluationError,
@@ -35,6 +46,9 @@ import {
 } from './learningEvaluation.types.js';
 
 export const LEARNING_EVALUATION_STAGE_NAME = 'learning_evaluation';
+export const LEARNING_EVALUATION_PROMPT_VERSION = 'learning-eval-v2';
+export const LEARNING_EVALUATION_SCHEMA_VERSION = 'learning-eval-schema-v1';
+export const LEARNING_EVALUATION_RUBRIC_VERSION = 'feynman-rubric-v1';
 export const EVALUATION_MAX_INPUT_TOKENS = 24_000;
 export const EVALUATION_MAX_OUTPUT_TOKENS = 2_048;
 export const EVALUATION_MAX_COST_USD = 0.05;
@@ -135,18 +149,67 @@ function buildEvaluationSystemInstruction(): string {
   ].join(' ');
 }
 
+/**
+ * Computes a strict, exact SHA-256 fingerprint over the full evaluation context
+ * and exact student explanation text. Never uses approximate semantic matching.
+ */
+export function buildEvaluationInputHash(
+  input: LearningEvaluationInput,
+): string {
+  const canonicalPayload = {
+    generationVersion: input.generationVersion,
+    scopeType: input.scopeType,
+    topicTitle: input.topicTitle,
+    topicSummary: input.topicSummary,
+    explanationText: input.explanationText,
+    targetConcepts: input.targetConcepts.map((c) => ({
+      conceptId: c.conceptId,
+      slug: c.slug,
+      title: c.title,
+      explanation: c.explanation,
+      keyPoints: c.keyPoints,
+      keyTerms: c.keyTerms,
+      sourcePages: c.sourcePages,
+      visualContext: c.visualContext,
+    })),
+    relationships: input.relationships.map((r) => ({
+      sourceConceptTitle: r.sourceConceptTitle,
+      targetConceptTitle: r.targetConceptTitle,
+      type: r.type,
+      rationale: r.rationale,
+    })),
+    visuals: input.visuals.map((v) => ({
+      title: v.title,
+      visualType: v.visualType,
+      visibleDescription: v.visibleDescription,
+      educationalTakeaway: v.educationalTakeaway,
+      labelsAndComponents: v.labelsAndComponents,
+      sourcePages: v.sourcePages,
+    })),
+  };
+
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(canonicalPayload))
+    .digest('hex');
+}
+
 function buildEvaluationPrompt(input: LearningEvaluationInput): string {
   const lines: string[] = [
     `Topic: ${input.topicTitle}`,
-    ...(input.topicSummary ? [`Topic Summary: ${input.topicSummary}`] : []),
+    ...(input.topicSummary ? [`Summary: ${input.topicSummary}`] : []),
     `Scope: ${input.scopeType}`,
     '',
     '=== REFERENCE CONCEPTS ===',
   ];
 
+  // Track visual titles already rendered in the top-level visuals section to avoid duplication
+  const topLevelVisualTitles = new Set(
+    input.visuals.map((v) => v.title.trim().toLowerCase()),
+  );
+
   for (const c of input.targetConcepts) {
-    lines.push(`- conceptId: ${c.conceptId}`);
-    lines.push(`  title: ${c.title}`);
+    lines.push(`- id: ${c.conceptId} | title: ${c.title}`);
     lines.push(`  explanation: ${c.explanation}`);
     if (c.keyPoints.length > 0) {
       lines.push(`  keyPoints: ${c.keyPoints.join(' | ')}`);
@@ -157,17 +220,20 @@ function buildEvaluationPrompt(input: LearningEvaluationInput): string {
       );
     }
     if (c.sourcePages.length > 0) {
-      lines.push(`  sourcePages: ${c.sourcePages.join(', ')}`);
+      lines.push(`  pages: ${c.sourcePages.join(',')}`);
     }
-    if (c.visualContext.length > 0) {
+    const uniqueConceptVisuals = c.visualContext.filter(
+      (vc) => !topLevelVisualTitles.has(vc.title.trim().toLowerCase()),
+    );
+    if (uniqueConceptVisuals.length > 0) {
       lines.push(
-        `  visualContext: ${c.visualContext.map((v) => `${v.title} (${v.visualType}): ${v.takeaway}`).join(' | ')}`,
+        `  visuals: ${uniqueConceptVisuals.map((v) => `${v.title} (${v.visualType}): ${v.takeaway}`).join(' | ')}`,
       );
     }
   }
 
   if (input.relationships.length > 0) {
-    lines.push('', '=== CONCEPT RELATIONSHIPS ===');
+    lines.push('', '=== RELATIONSHIPS ===');
     for (const r of input.relationships) {
       lines.push(
         `- ${r.sourceConceptTitle} --[${r.type}]--> ${r.targetConceptTitle}${r.rationale ? `: ${r.rationale}` : ''}`,
@@ -176,10 +242,10 @@ function buildEvaluationPrompt(input: LearningEvaluationInput): string {
   }
 
   if (input.visuals.length > 0) {
-    lines.push('', '=== RELEVANT VISUAL INTERPRETATIONS ===');
+    lines.push('', '=== VISUAL INTERPRETATIONS ===');
     for (const v of input.visuals) {
       lines.push(
-        `- ${v.title} (${v.visualType}, pages ${v.sourcePages.join(', ') || 'n/a'}): ${v.educationalTakeaway || v.visibleDescription}`,
+        `- ${v.title} (${v.visualType}, p.${v.sourcePages.join(',') || 'n/a'}): ${v.educationalTakeaway || v.visibleDescription}`,
       );
       if (v.labelsAndComponents.length > 0) {
         lines.push(`  labels: ${v.labelsAndComponents.join(', ')}`);
@@ -384,9 +450,12 @@ async function persistEvaluationUsageRecord(params: {
   modelId: string;
   profileName: 'economy' | 'balanced';
   reconciled: ReconciledUsageResult;
+  cacheStatus: AiUsageCacheStatus;
   outcome: AiUsageOutcome;
   errorCode: string | null;
   durationMs: number;
+  estimatedTokensAvoided?: number;
+  retryCount?: number;
 }): Promise<void> {
   if (
     !Types.ObjectId.isValid(params.input.userId) ||
@@ -406,12 +475,14 @@ async function persistEvaluationUsageRecord(params: {
     modelId: params.modelId,
     profile: params.profileName,
     pricingVersion: params.reconciled.pricingVersion,
-    cacheStatus: 'bypass',
+    cacheStatus: params.cacheStatus,
     incompleteCoverage: false,
     inputTokens: params.reconciled.inputTokens,
     outputTokens: params.reconciled.outputTokens,
     thinkingTokens: params.reconciled.thinkingTokens,
     cachedTokens: params.reconciled.cachedTokens,
+    estimatedTokensAvoided: params.estimatedTokensAvoided ?? 0,
+    retryCount: params.retryCount ?? 0,
     modalityTokenBreakdown: params.reconciled.modalityTokenBreakdown,
     estimatedCostUsd: params.reconciled.estimatedCostUsd,
     actualBilledCostUsd: params.reconciled.actualBilledCostUsd,
@@ -428,6 +499,7 @@ export class GeminiLearningEvaluator implements LearningEvaluationProvider {
     private readonly client: GeminiClient = geminiClient,
     private readonly router: ModelRouter = modelRouter,
     private readonly clock: () => Date = () => new Date(),
+    private readonly stageCache: StageCacheService | null = stageCacheService,
   ) {}
 
   get isConfigured(): boolean {
@@ -460,204 +532,308 @@ export class GeminiLearningEvaluator implements LearningEvaluationProvider {
       evaluationProfile,
     );
     const pricing = resolveModelPricing(route.modelId, this.clock());
-    const budgetGuard = new MaterialBudgetGuard(
-      evaluationProfile,
-      this.clock(),
-    );
-
     const systemInstruction = buildEvaluationSystemInstruction();
     const promptContents = buildEvaluationPrompt(input);
+    const estimatedInputTokens =
+      estimateTokensConservatively(systemInstruction) +
+      estimateTokensConservatively(promptContents);
 
-    let countedInputTokens = 0;
-    let reservation: BudgetReservation;
-    try {
-      reservation = await budgetGuard.reserveAtomically({
-        stage: LEARNING_EVALUATION_STAGE_NAME,
-        modelId: route.modelId,
-        countInputTokens: async () => {
-          countedInputTokens = await this.client.countTokens({
-            modelId: route.modelId,
-            contents: promptContents,
-            systemInstruction,
-          });
-          return countedInputTokens;
-        },
-        maxOutputTokens: route.maxOutputTokens,
-        schemaOverheadTokens: 500,
-      });
-    } catch (error) {
-      if (
-        error instanceof ContentStructuringError &&
-        error.code === 'BUDGET_EXCEEDED'
-      ) {
-        await persistEvaluationUsageRecord({
-          input,
-          modelId: route.modelId,
-          profileName: evaluationProfile.name,
-          reconciled: {
-            pricingVersion: pricing.pricingVersion,
-            inputTokens: countedInputTokens,
-            outputTokens: 0,
-            thinkingTokens: 0,
-            cachedTokens: 0,
-            modalityTokenBreakdown: [],
-            estimatedCostUsd: 0,
-            actualBilledCostUsd: null,
-            reservedCostUsd: 0,
-            uncertainCostUsd: 0,
-          },
-          outcome: 'budget_rejected',
-          errorCode: 'EVALUATION_BUDGET_EXCEEDED',
-          durationMs: 0,
-        });
-        throw new LearningEvaluationError(
-          'EVALUATION_BUDGET_EXCEEDED',
-          422,
-          'Evaluation input exceeds the configured token or cost limit for a single learning session',
-        );
-      }
-      throw new LearningEvaluationError(
-        'EVALUATION_FAILED',
-        503,
-        'Failed to prepare learning evaluation request',
-      );
-    }
-
-    const startedAt = Date.now();
-    try {
-      const response = await this.client.generateStructuredJson({
-        modelId: route.modelId,
-        contents: promptContents,
-        systemInstruction,
-        responseSchema: LEARNING_EVALUATION_RESPONSE_SCHEMA,
-        maxOutputTokens: reservation.maxOutputTokens,
-        thinkingLevel: route.thinkingLevel,
-      });
-
-      const reconciled = budgetGuard.reconcile(
-        reservation,
-        response.usageMetadata,
-        null,
-      );
-
-      let parsedJson: unknown;
+    const computeFromGemini = async (): Promise<ValidatedLearningEvaluation> => {
+      let dailyQuota: DailyQuotaReservation;
       try {
-        parsedJson = JSON.parse(response.text);
-      } catch {
-        await persistEvaluationUsageRecord({
-          input,
-          modelId: route.modelId,
-          profileName: evaluationProfile.name,
-          reconciled,
-          outcome: 'failed',
-          errorCode: 'INVALID_EVALUATION_OUTPUT',
-          durationMs: response.durationMs,
+        dailyQuota = await reserveDailyAiQuota({
+          userId: input.userId,
+          estimatedTokens: estimatedInputTokens + route.maxOutputTokens,
+          now: this.clock(),
         });
-        throw new LearningEvaluationError(
-          'INVALID_EVALUATION_OUTPUT',
-          422,
-          'Evaluation provider returned malformed JSON',
-        );
-      }
-
-      let validated: ValidatedLearningEvaluation;
-      try {
-        validated = validateLearningEvaluationOutput(
-          parsedJson,
-          input.targetConcepts,
-        );
-      } catch (validationError) {
-        await persistEvaluationUsageRecord({
-          input,
-          modelId: route.modelId,
-          profileName: evaluationProfile.name,
-          reconciled,
-          outcome: 'failed',
-          errorCode: 'INVALID_EVALUATION_OUTPUT',
-          durationMs: response.durationMs,
-        });
-        throw validationError;
-      }
-
-      await persistEvaluationUsageRecord({
-        input,
-        modelId: route.modelId,
-        profileName: evaluationProfile.name,
-        reconciled,
-        outcome: 'succeeded',
-        errorCode: null,
-        durationMs: response.durationMs,
-      });
-
-      return validated;
-    } catch (error) {
-      if (error instanceof LearningEvaluationError) {
-        throw error;
-      }
-
-      const elapsedMs = Math.max(0, Date.now() - startedAt);
-      const isTimeoutUncertain =
-        error instanceof GeminiRequestError &&
-        error.outcomeType === 'timeout_uncertain';
-
-      if (!reservation.settled) {
+      } catch (quotaError) {
         if (
-          isTimeoutUncertain ||
-          (error instanceof GeminiRequestError && error.mayHaveDispatched)
+          quotaError instanceof ContentStructuringError &&
+          quotaError.code === 'PROVIDER_QUOTA_EXCEEDED'
         ) {
-          const uncertain = budgetGuard.recordUncertainTimeout(
-            reservation,
-            isTimeoutUncertain ? undefined : 0.25,
+          throw new LearningEvaluationError(
+            'EVALUATION_BUDGET_EXCEEDED',
+            quotaError.statusCode,
+            quotaError.message,
           );
-          await persistEvaluationUsageRecord({
-            input,
-            modelId: route.modelId,
-            profileName: evaluationProfile.name,
-            reconciled: uncertain,
-            outcome: isTimeoutUncertain ? 'timeout_uncertain' : 'failed',
-            errorCode: isTimeoutUncertain
-              ? 'EVALUATION_TIMEOUT'
-              : 'EVALUATION_FAILED',
-            durationMs: elapsedMs,
-          });
-        } else {
-          budgetGuard.releasePreDispatch(reservation);
+        }
+        throw quotaError;
+      }
+
+      const budgetGuard = new MaterialBudgetGuard(
+        evaluationProfile,
+        this.clock(),
+      );
+
+      let countedInputTokens = 0;
+      let reservation: BudgetReservation;
+      try {
+        reservation = await budgetGuard.reserveAtomically({
+          stage: LEARNING_EVALUATION_STAGE_NAME,
+          modelId: route.modelId,
+          countInputTokens: async () => {
+            countedInputTokens = await this.client.countTokens({
+              modelId: route.modelId,
+              contents: promptContents,
+              systemInstruction,
+            });
+            return countedInputTokens;
+          },
+          maxOutputTokens: route.maxOutputTokens,
+          schemaOverheadTokens: 500,
+        });
+      } catch (error) {
+        await dailyQuota.releasePreDispatch();
+        if (
+          error instanceof ContentStructuringError &&
+          error.code === 'BUDGET_EXCEEDED'
+        ) {
           await persistEvaluationUsageRecord({
             input,
             modelId: route.modelId,
             profileName: evaluationProfile.name,
             reconciled: {
-              pricingVersion: reservation.pricingRate.pricingVersion,
-              inputTokens: 0,
+              pricingVersion: pricing.pricingVersion,
+              inputTokens: countedInputTokens,
               outputTokens: 0,
               thinkingTokens: 0,
               cachedTokens: 0,
               modalityTokenBreakdown: [],
               estimatedCostUsd: 0,
               actualBilledCostUsd: null,
-              reservedCostUsd: reservation.totalReservedCostUsd,
+              reservedCostUsd: 0,
               uncertainCostUsd: 0,
             },
-            outcome: 'failed',
-            errorCode: 'EVALUATION_FAILED',
-            durationMs: elapsedMs,
+            cacheStatus: 'miss',
+            outcome: 'budget_rejected',
+            errorCode: 'EVALUATION_BUDGET_EXCEEDED',
+            durationMs: 0,
           });
+          throw new LearningEvaluationError(
+            'EVALUATION_BUDGET_EXCEEDED',
+            422,
+            'Evaluation input exceeds the configured token or cost limit for a single learning session',
+          );
         }
-      }
-
-      if (isTimeoutUncertain) {
         throw new LearningEvaluationError(
-          'EVALUATION_TIMEOUT',
-          504,
-          'Learning evaluation timed out. Please try again later.',
+          'EVALUATION_FAILED',
+          503,
+          'Failed to prepare learning evaluation request',
         );
       }
 
-      throw new LearningEvaluationError(
-        'EVALUATION_FAILED',
-        503,
-        'Failed to evaluate explanation',
-      );
+      const startedAt = Date.now();
+      try {
+        const response = await this.client.generateStructuredJson({
+          modelId: route.modelId,
+          contents: promptContents,
+          systemInstruction,
+          responseSchema: LEARNING_EVALUATION_RESPONSE_SCHEMA,
+          maxOutputTokens: reservation.maxOutputTokens,
+          thinkingLevel: route.thinkingLevel,
+        });
+
+        const reconciled = budgetGuard.reconcile(
+          reservation,
+          response.usageMetadata,
+          null,
+        );
+        await dailyQuota.reconcile(
+          reconciled.inputTokens + reconciled.outputTokens + reconciled.thinkingTokens,
+          response.retryCount,
+        );
+
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(response.text);
+        } catch {
+          await persistEvaluationUsageRecord({
+            input,
+            modelId: route.modelId,
+            profileName: evaluationProfile.name,
+            reconciled,
+            cacheStatus: 'miss',
+            outcome: 'failed',
+            errorCode: 'INVALID_EVALUATION_OUTPUT',
+            durationMs: response.durationMs,
+            retryCount: response.retryCount,
+          });
+          throw new LearningEvaluationError(
+            'INVALID_EVALUATION_OUTPUT',
+            422,
+            'Evaluation provider returned malformed JSON',
+          );
+        }
+
+        let validated: ValidatedLearningEvaluation;
+        try {
+          validated = validateLearningEvaluationOutput(
+            parsedJson,
+            input.targetConcepts,
+          );
+        } catch (validationError) {
+          await persistEvaluationUsageRecord({
+            input,
+            modelId: route.modelId,
+            profileName: evaluationProfile.name,
+            reconciled,
+            cacheStatus: 'miss',
+            outcome: 'failed',
+            errorCode: 'INVALID_EVALUATION_OUTPUT',
+            durationMs: response.durationMs,
+            retryCount: response.retryCount,
+          });
+          throw validationError;
+        }
+
+        await persistEvaluationUsageRecord({
+          input,
+          modelId: route.modelId,
+          profileName: evaluationProfile.name,
+          reconciled,
+          cacheStatus: 'miss',
+          outcome: 'succeeded',
+          errorCode: null,
+          durationMs: response.durationMs,
+          retryCount: response.retryCount,
+        });
+
+        return validated;
+      } catch (error) {
+        if (error instanceof LearningEvaluationError) {
+          throw error;
+        }
+
+        const elapsedMs = Math.max(0, Date.now() - startedAt);
+        const isTimeoutUncertain =
+          error instanceof GeminiRequestError &&
+          error.outcomeType === 'timeout_uncertain';
+
+        if (!reservation.settled) {
+          if (
+            isTimeoutUncertain ||
+            (error instanceof GeminiRequestError && error.mayHaveDispatched)
+          ) {
+            const uncertain = budgetGuard.recordUncertainTimeout(
+              reservation,
+              isTimeoutUncertain ? undefined : 0.25,
+            );
+            await persistEvaluationUsageRecord({
+              input,
+              modelId: route.modelId,
+              profileName: evaluationProfile.name,
+              reconciled: uncertain,
+              cacheStatus: 'miss',
+              outcome: isTimeoutUncertain ? 'timeout_uncertain' : 'failed',
+              errorCode: isTimeoutUncertain
+                ? 'EVALUATION_TIMEOUT'
+                : 'EVALUATION_FAILED',
+              durationMs: elapsedMs,
+            });
+          } else {
+            budgetGuard.releasePreDispatch(reservation);
+            await persistEvaluationUsageRecord({
+              input,
+              modelId: route.modelId,
+              profileName: evaluationProfile.name,
+              reconciled: {
+                pricingVersion: reservation.pricingRate.pricingVersion,
+                inputTokens: 0,
+                outputTokens: 0,
+                thinkingTokens: 0,
+                cachedTokens: 0,
+                modalityTokenBreakdown: [],
+                estimatedCostUsd: 0,
+                actualBilledCostUsd: null,
+                reservedCostUsd: reservation.totalReservedCostUsd,
+                uncertainCostUsd: 0,
+              },
+              cacheStatus: 'miss',
+              outcome: 'failed',
+              errorCode: 'EVALUATION_FAILED',
+              durationMs: elapsedMs,
+            });
+          }
+        }
+
+        if (isTimeoutUncertain) {
+          throw new LearningEvaluationError(
+            'EVALUATION_TIMEOUT',
+            504,
+            'Learning evaluation timed out. Please try again later.',
+          );
+        }
+
+        throw new LearningEvaluationError(
+          'EVALUATION_FAILED',
+          503,
+          'Failed to evaluate explanation',
+        );
+      }
+    };
+
+    const canUseCache = Boolean(
+      this.stageCache && Types.ObjectId.isValid(input.userId),
+    );
+    if (!canUseCache || !this.stageCache) {
+      return computeFromGemini();
     }
+
+    const cacheStartedAt = Date.now();
+    const inputContentHash = buildEvaluationInputHash(input);
+    const resolved = await this.stageCache.getOrCompute<
+      ValidatedLearningEvaluation & Record<string, unknown>
+    >(
+      {
+        userId: input.userId,
+        materialId: input.materialId,
+        inputContentHash,
+        stage: LEARNING_EVALUATION_STAGE_NAME,
+        promptVersion: LEARNING_EVALUATION_PROMPT_VERSION,
+        schemaVersion: LEARNING_EVALUATION_SCHEMA_VERSION,
+        modelId: route.modelId,
+        profile: evaluationProfile.name,
+        configAffectingOutput: {
+          rubricVersion: LEARNING_EVALUATION_RUBRIC_VERSION,
+          thinkingLevel: route.thinkingLevel,
+          maxOutputTokens: route.maxOutputTokens,
+        },
+      },
+      (raw) =>
+        validateLearningEvaluationOutput(
+          raw,
+          input.targetConcepts,
+        ) as ValidatedLearningEvaluation & Record<string, unknown>,
+      async () =>
+        (await computeFromGemini()) as ValidatedLearningEvaluation &
+          Record<string, unknown>,
+    );
+
+    if (resolved.cacheHit) {
+      await persistEvaluationUsageRecord({
+        input,
+        modelId: route.modelId,
+        profileName: evaluationProfile.name,
+        reconciled: {
+          pricingVersion: pricing.pricingVersion,
+          inputTokens: 0,
+          outputTokens: 0,
+          thinkingTokens: 0,
+          cachedTokens: 0,
+          modalityTokenBreakdown: [],
+          estimatedCostUsd: 0,
+          actualBilledCostUsd: 0,
+          reservedCostUsd: 0,
+          uncertainCostUsd: 0,
+        },
+        cacheStatus: 'hit',
+        outcome: 'cache_hit',
+        errorCode: null,
+        durationMs: Math.max(0, Date.now() - cacheStartedAt),
+        estimatedTokensAvoided: estimatedInputTokens + 500,
+      });
+    }
+
+    return resolved.value;
   }
 }

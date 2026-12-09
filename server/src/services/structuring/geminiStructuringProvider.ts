@@ -23,6 +23,7 @@ import {
   type GeminiClient,
 } from '../ai/geminiClient.js';
 import { modelRouter, type ModelRouter } from '../ai/modelRouter.js';
+import { reserveDailyAiQuota } from '../ai/quotaGuard.service.js';
 import { visualAssetStorage } from '../storage/localVisualAssetStorage.service.js';
 import type { VisualAssetStorage } from '../storage/visualAssetStorage.interface.js';
 import {
@@ -42,11 +43,15 @@ import {
   type RawVisualInterpretationDraft,
 } from './structuring.types.js';
 import { buildTextChunks, type TextChunk } from './textChunker.service.js';
+import {
+  estimateTokensConservatively,
+  preprocessPagesForStructuring,
+} from './textPreprocessor.js';
 import { analyzeSelectedVisuals } from './visualAnalysis.service.js';
 import { selectVisualCandidates } from './visualSelection.service.js';
 
 export const TEXT_CHUNK_STAGE_NAME = 'text_chunk_analysis';
-export const TEXT_CHUNK_PROMPT_VERSION = 'text-chunk-v1';
+export const TEXT_CHUNK_PROMPT_VERSION = 'text-chunk-v2';
 export const TEXT_CHUNK_SCHEMA_VERSION = 'text-chunk-schema-v1';
 
 export interface GeminiChunkingConfig {
@@ -211,15 +216,14 @@ const STRUCTURED_CHUNK_RESPONSE_SCHEMA: Schema = {
 
 function buildSystemInstruction(conciseMode: boolean): string {
   const detailRule = conciseMode
-    ? 'Keep explanations crisp (1-2 concise sentences) and extract only essential concepts for active recall.'
-    : 'Provide concise active-learning explanations (2-3 sentences) prioritizing essential concepts, definitions (keyTerms), key points, and relationships useful for active recall and identifying knowledge gaps.';
+    ? 'Keep explanations crisp (1-2 sentences) and extract only essential concepts for active recall.'
+    : 'Provide concise explanations (2-3 sentences) prioritizing essential concepts, keyTerms, keyPoints, and relationships for active recall.';
 
+  // Stable shared prefix arranged first for implicit prompt-caching friendliness
   return [
-    'You perform text-only analysis on a chunk of extracted PDF study pages to produce a hierarchical learning graph: Topics -> optional Subtopics -> Concepts -> Concept Relationships, plus candidate visualReferences.',
-    'Use lowercase kebab-case identifiers for all slug fields.',
-    'Cite exact source page numbers using ONLY page numbers present in the [Page N] markers of this chunk.',
-    'Do not emit duplicate topic slugs, duplicate subtopic slugs within a topic, duplicate concept slugs, self-loop edges, symmetric duplicate "related" edges, or cyclic "prerequisite" graphs.',
-    'CRITICAL VISUAL HONESTY RULE: You are receiving extracted text ONLY and have NOT been given any images or diagrams. NEVER claim to have seen or understood a diagram, chart, figure, or image. Whenever the text references an important diagram, chart, table, or figure, record it in visualReferences strictly as a candidate reference for later visual analysis.',
+    'Extract a hierarchical learning graph from PDF study text: Topics -> optional Subtopics -> Concepts -> Relationships, plus candidate visualReferences.',
+    'Rules: lowercase kebab-case slugs; cite ONLY page numbers from [Page N] markers; no duplicate slugs, self-loops, symmetric duplicate "related" edges, or prerequisite cycles; do not repeat the full explanation verbatim inside keyPoints or summary.',
+    'VISUAL HONESTY: You receive text ONLY (no images). Never claim to see a diagram/chart/figure; list referenced visuals strictly in visualReferences.',
     detailRule,
   ].join(' ');
 }
@@ -230,14 +234,13 @@ function buildChunkPrompt(
   totalChunks: number,
 ): string {
   const headerLines = [
-    `Document: ${input.originalFileName} (${input.pageCount} pages)`,
-    `Chunk: ${chunk.index + 1} of ${totalChunks} (${chunk.chunkId}, pages: ${chunk.pageNumbers.join(', ')})`,
+    `Doc: ${input.originalFileName} | Chunk ${chunk.index + 1}/${totalChunks} | Pages: ${chunk.pageNumbers.join(',')}`,
   ];
   if (chunk.headings.length > 0) {
-    headerLines.push(`Detected headings: ${chunk.headings.join(' | ')}`);
+    headerLines.push(`Headings: ${chunk.headings.join(' | ')}`);
   }
   if (chunk.captions.length > 0) {
-    headerLines.push(`Detected figure/table captions: ${chunk.captions.join(' | ')}`);
+    headerLines.push(`Captions: ${chunk.captions.join(' | ')}`);
   }
   return [...headerLines, '', chunk.text].join('\n');
 }
@@ -254,6 +257,8 @@ async function persistUsageRecord(params: {
   outcome: AiUsageOutcome;
   errorCode: string | null;
   durationMs: number;
+  estimatedTokensAvoided?: number;
+  retryCount?: number;
 }): Promise<void> {
   if (
     !params.input.userId ||
@@ -281,6 +286,8 @@ async function persistUsageRecord(params: {
     outputTokens: params.reconciled.outputTokens,
     thinkingTokens: params.reconciled.thinkingTokens,
     cachedTokens: params.reconciled.cachedTokens,
+    estimatedTokensAvoided: params.estimatedTokensAvoided ?? 0,
+    retryCount: params.retryCount ?? 0,
     modalityTokenBreakdown: params.reconciled.modalityTokenBreakdown,
     estimatedCostUsd: params.reconciled.estimatedCostUsd,
     actualBilledCostUsd: params.reconciled.actualBilledCostUsd,
@@ -351,23 +358,15 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
       totalPages: input.pages.length,
     });
 
-    // Memoize preflight Gemini token counts within this structuring run
-    const tokenCountCache = new Map<string, number>();
-    const countTokensMemoized = async (text: string): Promise<number> => {
-      const existing = tokenCountCache.get(text);
-      if (existing !== undefined) {
-        return existing;
-      }
-      const counted = await this.client.countTokens({
-        modelId: route.modelId,
-        contents: text,
-        signal: input.signal,
-      });
-      tokenCountCache.set(text, counted);
-      return counted;
-    };
+    // Deterministically strip repeated headers/footers & artifacts locally before chunking
+    const preprocessed = preprocessPagesForStructuring(input.pages);
 
-    const chunking = await buildTextChunks(input.pages, {
+    // Use conservative local token estimation for chunk planning so chunking makes
+    // zero remote Gemini countTokens calls and cache hits incur zero API calls.
+    const countTokensLocally = async (text: string): Promise<number> =>
+      estimateTokensConservatively(text);
+
+    const chunking = await buildTextChunks(preprocessed.pages, {
       maxChunkTokens:
         this.chunkingConfig.maxChunkTokens ?? env.structuringChunkMaxTokens,
       overlapTokens:
@@ -375,7 +374,7 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
       maxChunks:
         this.chunkingConfig.maxChunks ?? env.structuringMaxChunksPerMaterial,
       promptSchemaOverheadTokens: overheadTokens,
-      countTokens: countTokensMemoized,
+      countTokens: countTokensLocally,
     });
 
     if (chunking.chunks.length === 0) {
@@ -469,6 +468,12 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
       );
 
       const computeChunkFromGemini = async (): Promise<ChunkAnalysisDraft> => {
+        const dailyQuota = await reserveDailyAiQuota({
+          userId: input.userId,
+          estimatedTokens: chunk.estimatedTokens + overheadTokens + route.maxOutputTokens,
+          now: this.clock(),
+        });
+
         let countedInputTokens = 0;
         let reservation: BudgetReservation;
 
@@ -489,6 +494,7 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
             schemaOverheadTokens: overheadTokens,
           });
         } catch (error) {
+          await dailyQuota.releasePreDispatch();
           if (
             error instanceof ContentStructuringError &&
             error.code === 'BUDGET_EXCEEDED'
@@ -556,6 +562,10 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
             response.usageMetadata,
             null,
           );
+          await dailyQuota.reconcile(
+            reconciled.inputTokens + reconciled.outputTokens + reconciled.thinkingTokens,
+            response.retryCount,
+          );
 
           let parsedJson: unknown;
           try {
@@ -611,11 +621,12 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
             modelId: route.modelId,
             profileName: profile.name,
             reconciled,
-            cacheStatus: 'miss',
+            cacheStatus: input.bypassCache ? 'bypass' : 'miss',
             incompleteCoverage: false,
             outcome: 'succeeded',
             errorCode: null,
             durationMs: response.durationMs,
+            retryCount: response.retryCount,
           });
 
           return validatedChunk;
@@ -693,19 +704,22 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
       };
 
       let chunkDraft: ChunkAnalysisDraft;
-      if (canUseCache && this.stageCache) {
+      const cacheKeyParams = {
+        userId: input.userId ?? '',
+        materialId: input.materialId,
+        inputContentHash: chunk.contentHash,
+        stage: TEXT_CHUNK_STAGE_NAME,
+        promptVersion: TEXT_CHUNK_PROMPT_VERSION,
+        schemaVersion: TEXT_CHUNK_SCHEMA_VERSION,
+        modelId: route.modelId,
+        profile: profile.name,
+        configAffectingOutput,
+      };
+
+      if (canUseCache && this.stageCache && !input.bypassCache) {
         const cacheStartedAt = Date.now();
         const resolved = await this.stageCache.getOrCompute<ChunkAnalysisDraft>(
-          {
-            userId: input.userId!,
-            inputContentHash: chunk.contentHash,
-            stage: TEXT_CHUNK_STAGE_NAME,
-            promptVersion: TEXT_CHUNK_PROMPT_VERSION,
-            schemaVersion: TEXT_CHUNK_SCHEMA_VERSION,
-            modelId: route.modelId,
-            profile: profile.name,
-            configAffectingOutput,
-          },
+          cacheKeyParams,
           (raw) => validateChunkAnalysisOutput(raw, chunk.pageNumbers),
           computeChunkFromGemini,
         );
@@ -737,6 +751,7 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
             outcome: 'cache_hit',
             errorCode: null,
             durationMs: Math.max(0, Date.now() - cacheStartedAt),
+            estimatedTokensAvoided: chunk.estimatedTokens + overheadTokens,
           });
         } else {
           cacheMisses += 1;
@@ -744,6 +759,15 @@ export class GeminiStructuringProvider implements ContentStructuringProvider {
       } else {
         cacheMisses += 1;
         chunkDraft = await computeChunkFromGemini();
+        if (canUseCache && this.stageCache) {
+          await this.stageCache
+            .set(
+              cacheKeyParams,
+              chunkDraft,
+              (raw) => validateChunkAnalysisOutput(raw, chunk.pageNumbers),
+            )
+            .catch(() => {});
+        }
       }
 
       chunkDrafts.push(chunkDraft);

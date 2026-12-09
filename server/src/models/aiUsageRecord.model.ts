@@ -11,7 +11,8 @@ export type AiUsageOutcome =
   | 'failed'
   | 'timeout_uncertain'
   | 'budget_rejected'
-  | 'cache_hit';
+  | 'cache_hit'
+  | 'deduplicated';
 
 export type AiUsageCacheStatus = 'hit' | 'miss' | 'bypass';
 
@@ -36,6 +37,8 @@ export interface IAiUsageRecord {
   outputTokens: number;
   thinkingTokens: number;
   cachedTokens: number;
+  estimatedTokensAvoided?: number;
+  retryCount?: number;
   modalityTokenBreakdown: IModalityTokenCount[];
   estimatedCostUsd: number;
   actualBilledCostUsd: number | null;
@@ -64,6 +67,8 @@ export interface PublicAiUsageRecord {
   outputTokens: number;
   thinkingTokens: number;
   cachedTokens: number;
+  estimatedTokensAvoided: number;
+  retryCount: number;
   modalityTokenBreakdown: IModalityTokenCount[];
   estimatedCostUsd: number;
   actualBilledCostUsd: number | null;
@@ -174,6 +179,16 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
       min: 0,
       default: 0,
     },
+    estimatedTokensAvoided: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    retryCount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     modalityTokenBreakdown: {
       type: [modalityTokenSchema],
       default: [],
@@ -209,6 +224,7 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
         'timeout_uncertain',
         'budget_rejected',
         'cache_hit',
+        'deduplicated',
       ],
       required: true,
     },
@@ -231,6 +247,8 @@ const aiUsageRecordSchema = new Schema<IAiUsageRecord>(
 
 aiUsageRecordSchema.index({ userId: 1, materialId: 1, createdAt: -1 });
 aiUsageRecordSchema.index({ materialId: 1, generationVersion: 1 });
+aiUsageRecordSchema.index({ userId: 1, stage: 1, createdAt: -1 });
+aiUsageRecordSchema.index({ createdAt: -1 });
 
 export const AiUsageRecord: Model<IAiUsageRecord> =
   (mongoose.models.AiUsageRecord as Model<IAiUsageRecord> | undefined) ??
@@ -255,6 +273,8 @@ export function toPublicAiUsageRecord(
     outputTokens: record.outputTokens,
     thinkingTokens: record.thinkingTokens,
     cachedTokens: record.cachedTokens,
+    estimatedTokensAvoided: record.estimatedTokensAvoided ?? 0,
+    retryCount: record.retryCount ?? 0,
     modalityTokenBreakdown: (record.modalityTokenBreakdown ?? []).map((item) => ({
       modality: item.modality,
       tokenCount: item.tokenCount,

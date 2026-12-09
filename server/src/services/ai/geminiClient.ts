@@ -53,6 +53,7 @@ export interface GenerateStructuredJsonResponse {
   text: string;
   usageMetadata?: RawGeminiUsageMetadata;
   durationMs: number;
+  retryCount: number;
 }
 
 export class GeminiRequestError extends ContentStructuringError {
@@ -554,6 +555,7 @@ export class GeminiClient {
             | RawGeminiUsageMetadata
             | undefined,
           durationMs: Math.max(0, Date.now() - startedAt),
+          retryCount: attempt,
         };
       } catch (error) {
         if (request.signal?.aborted && !timedOut) {
