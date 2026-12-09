@@ -494,6 +494,9 @@ export function SubjectDetailPage() {
               type="button"
               role="tab"
               aria-selected={selected}
+              data-tour-id={
+                tab.id === 'palace' ? 'subject-palace-tab' : undefined
+              }
               onClick={() => setTab(tab.id)}
               className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                 selected

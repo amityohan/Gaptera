@@ -18,18 +18,18 @@ export const NAV_ITEMS: NavItem[] = [
     accent: 'violet',
   },
   {
-    label: 'Subjects',
-    path: '/subjects',
-    icon: Layers,
-    description: 'Academic subjects and connected 3D architectural palaces',
-    accent: 'violet',
-  },
-  {
     label: 'My Materials',
     path: '/materials',
     icon: BookOpen,
     description: 'Study notes, textbooks, and uploaded sources',
     accent: 'blue',
+  },
+  {
+    label: 'Subjects',
+    path: '/subjects',
+    icon: Layers,
+    description: 'Academic subjects and connected 3D architectural palaces',
+    accent: 'violet',
   },
   {
     label: 'Revision',

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { useOnboarding } from '../components/onboarding/OnboardingContext';
 import { SubjectFormDialog } from '../components/subjects/SubjectFormDialog';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -29,6 +30,7 @@ import {
 
 export function SubjectsPage() {
   useDocumentTitle('Subjects');
+  const { notifyAction } = useOnboarding();
 
   const [data, setData] = useState<SubjectListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,6 +71,7 @@ export function SubjectsPage() {
     try {
       await createSubject(values);
       setCreateOpen(false);
+      notifyAction('subject_created');
       await fetchSubjects();
     } catch (error) {
       setCreateError(
@@ -103,6 +106,7 @@ export function SubjectsPage() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               variant="primary"
+              data-tour-id="subjects-create-btn"
               onClick={() => {
                 setCreateError(null);
                 setCreateOpen(true);

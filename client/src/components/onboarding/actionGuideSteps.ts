@@ -23,7 +23,12 @@ export interface GuideCardModel {
    */
   primaryAction?: {
     label: string;
-    kind: 'continue_feedback' | 'finish_guide' | 'dismiss_complete';
+    kind:
+      | 'continue_feedback'
+      | 'continue_subjects'
+      | 'continue_revision'
+      | 'finish_guide'
+      | 'dismiss_complete';
   };
   /** Small helper line below description when waiting on an app action */
   actionHint?: string;
@@ -34,13 +39,15 @@ export interface ResolveGuideInput {
   pathname: string;
   showEvaluationFeedback: boolean;
   showCompletionCard: boolean;
+  subjectsStepDone?: boolean;
+  revisionStepDone?: boolean;
   /** True when user explicitly clicked "Replay guided tutorial" from Settings */
   replayActive: boolean;
   /** Tracks which stages have already been completed during an active replay */
   replayCompletedStages: readonly OnboardingMilestoneKey[];
 }
 
-const TOTAL_STAGES = 5;
+const TOTAL_STAGES = 7;
 
 function hasStage(
   input: ResolveGuideInput,
@@ -106,7 +113,11 @@ export function resolveActiveGuideStep(
   const isPalaceIndex = path === '/memory-palace';
   const isPalaceRoom =
     path.startsWith('/memory-palace/') && path.length > '/memory-palace/'.length;
+  const isSubjectsIndex = path === '/subjects';
+  const isSubjectDetail =
+    path.startsWith('/subjects/') && path.length > '/subjects/'.length;
   const isRevisionPage = path === '/revision';
+  const isProgressPage = path === '/progress';
 
   // Stage 1: Upload first study material
   if (!hasStage(input, 'upload_material')) {
@@ -278,12 +289,91 @@ export function resolveActiveGuideStep(
     };
   }
 
-  // Stage 4: Assign a concept in the 3D Memory Palace
+  // Stage 4: Organize with Subjects & Connected 3D Palaces
+  if (!input.subjectsStepDone) {
+    if (isSubjectsIndex || isSubjectDetail) {
+      return {
+        id: 'subjects-overview-guide',
+        stageNumber: 4,
+        totalStages: TOTAL_STAGES,
+        title: 'Group PDFs into a Subject',
+        description:
+          'Create a Subject to organize related PDFs, track subject-wide progress and revisions, and connect each PDF’s room into one shared 3D architectural palace.',
+        targetSelectors: [
+          '[data-tour-id="subjects-create-btn"]',
+          '[data-tour-id="subject-palace-tab"]',
+        ],
+        variantBySelector: {
+          '[data-tour-id="subject-palace-tab"]': {
+            title: 'Explore your connected Subject Palace',
+            description:
+              'Switch to the Memory Palace tab inside any subject to explore all of its structured PDFs together as one interconnected 3D building.',
+          },
+        },
+        primaryAction: {
+          label: 'Continue to Revision',
+          kind: 'continue_subjects',
+        },
+      };
+    }
+
+    return {
+      id: 'go-subjects',
+      stageNumber: 4,
+      totalStages: TOTAL_STAGES,
+      title: 'Organize with Subjects',
+      description:
+        'Open Subjects to group related PDFs by course and combine their Memory Palaces into one connected 3D building.',
+      targetSelectors: [
+        '[data-tour-id="nav-subjects"]',
+        '[data-tour-id="mobile-menu-trigger"]',
+      ],
+      actionHint: 'Click Subjects to continue',
+    };
+  }
+
+  // Stage 5: Revision Queue (Spaced Repetition)
+  if (!input.revisionStepDone) {
+    if (isRevisionPage) {
+      return {
+        id: 'revision-page-guide',
+        stageNumber: 5,
+        totalStages: TOTAL_STAGES,
+        title: 'Spaced Repetition Queue',
+        description:
+          'Missed or incorrect concepts return in 30 minutes (Due Today, then Overdue if missed). Partial concepts return in 1 day, and Covered concepts move to Upcoming (1d → 3d → 7d → 14d → 30d).',
+        targetSelectors: [
+          '[data-tour-id="revision-practice-btn"]',
+          '[data-tour-id="revision-queue-overview"]',
+        ],
+        primaryAction: {
+          label: 'Continue to Memory Palace',
+          kind: 'continue_revision',
+        },
+      };
+    }
+
+    return {
+      id: 'go-revision',
+      stageNumber: 5,
+      totalStages: TOTAL_STAGES,
+      title: 'Explore your Revision Queue',
+      description:
+        'Open Revision to see how Gaptera schedules concepts for future practice based on your assessments.',
+      targetSelectors: [
+        '[data-tour-id="nav-revision"]',
+        '[data-tour-id="mobile-menu-trigger"]',
+      ],
+      actionHint: 'Click Revision to see your schedule',
+    };
+  }
+
+  // Stage 6: Assign a concept in the 3D Memory Palace
   if (!hasStage(input, 'assign_palace_concept')) {
     if (isPalaceRoom) {
       return {
         id: 'palace-assign-concept',
-        stageNumber: 4,
+        stageNumber: 6,
         totalStages: TOTAL_STAGES,
         title: 'Anchor a concept in 3D',
         description:
@@ -320,7 +410,7 @@ export function resolveActiveGuideStep(
     if (isPalaceIndex) {
       return {
         id: 'palace-open-room',
-        stageNumber: 4,
+        stageNumber: 6,
         totalStages: TOTAL_STAGES,
         title: 'Enter your 3D Memory Palace',
         description:
@@ -332,7 +422,7 @@ export function resolveActiveGuideStep(
 
     return {
       id: 'go-memory-palace',
-      stageNumber: 4,
+      stageNumber: 6,
       totalStages: TOTAL_STAGES,
       title: 'Build your Memory Palace',
       description:
@@ -345,19 +435,16 @@ export function resolveActiveGuideStep(
     };
   }
 
-  // Stage 5: Revision Queue (users can finish by clicking Practice or Finish guide)
-  if (isRevisionPage) {
+  // Stage 7: Track Progress across all materials
+  if (isProgressPage) {
     return {
-      id: 'revision-page-guide',
-      stageNumber: 5,
+      id: 'progress-page-guide',
+      stageNumber: 7,
       totalStages: TOTAL_STAGES,
-      title: 'Spaced Repetition Queue',
+      title: 'Track your Global Progress',
       description:
-        'Missed or incorrect concepts return in 30 minutes (Due Today, then Overdue if missed). Partial concepts return in 1 day, and Covered concepts move to Upcoming (1d → 3d → 7d → 14d → 30d).',
-      targetSelectors: [
-        '[data-tour-id="revision-practice-btn"]',
-        '[data-tour-id="revision-queue-overview"]',
-      ],
+        'Monitor demonstrated understanding, covered vs. partial/gap concepts, weak concepts to revisit, and completed Feynman sessions across all your study materials.',
+      targetSelectors: ['[data-tour-id="progress-overview"]'],
       primaryAction: {
         label: 'Finish guide',
         kind: 'finish_guide',
@@ -366,16 +453,16 @@ export function resolveActiveGuideStep(
   }
 
   return {
-    id: 'go-revision',
-    stageNumber: 5,
+    id: 'go-progress',
+    stageNumber: 7,
     totalStages: TOTAL_STAGES,
-    title: 'Explore your Revision Queue',
+    title: 'Check your Progress',
     description:
-      'Open Revision to see how Gaptera schedules concepts for future practice based on your assessments.',
+      'Open Progress to see your mastery breakdown, knowledge gaps, and learning activity over time.',
     targetSelectors: [
-      '[data-tour-id="nav-revision"]',
+      '[data-tour-id="nav-progress"]',
       '[data-tour-id="mobile-menu-trigger"]',
     ],
-    actionHint: 'Click Revision to see your schedule',
+    actionHint: 'Click Progress to finish the guide',
   };
 }

@@ -112,7 +112,10 @@ export function ProgressPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <Card className="border-amber-border bg-hero p-5 sm:p-6">
+      <Card
+        data-tour-id="progress-overview"
+        className="border-amber-border bg-hero p-5 sm:p-6"
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-amber-border bg-surface-amber text-amber-ink">

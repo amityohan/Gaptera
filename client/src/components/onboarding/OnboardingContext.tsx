@@ -35,6 +35,7 @@ export type OnboardingActionEvent =
   | 'structure_completed'
   | 'feynman_evaluated'
   | 'palace_assigned'
+  | 'subject_created'
   | 'revision_practice_started'
   | 'revision_completed';
 
@@ -84,6 +85,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [isPaused, setIsPaused] = useState<boolean>(() => readPausedFlag());
   const [showEvaluationFeedback, setShowEvaluationFeedback] = useState(false);
   const [showCompletionCard, setShowCompletionCard] = useState(false);
+  const [subjectsStepDone, setSubjectsStepDone] = useState(false);
+  const [revisionStepDone, setRevisionStepDone] = useState(false);
   const [replayActive, setReplayActive] = useState(false);
   const [replayCompletedStages, setReplayCompletedStages] = useState<
     OnboardingMilestoneKey[]
@@ -136,6 +139,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setIsPaused(false);
     writePausedFlag(false);
     setShowCompletionCard(false);
+    setSubjectsStepDone(false);
+    setRevisionStepDone(false);
     setReplayActive(false);
     await applyPatch(
       { tutorialStatus: 'in_progress', currentStep: 0 },
@@ -195,6 +200,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     writePausedFlag(false);
     setShowEvaluationFeedback(false);
     setShowCompletionCard(false);
+    setSubjectsStepDone(false);
+    setRevisionStepDone(false);
     setReplayActive(true);
     setReplayCompletedStages([]);
     await applyPatch(
@@ -236,21 +243,17 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             ? prev
             : [...prev, 'assign_palace_concept'],
         );
+      } else if (event === 'subject_created') {
+        setSubjectsStepDone(true);
       } else if (event === 'revision_practice_started') {
-        if (onboarding?.tutorialStatus === 'in_progress' && !isPaused) {
-          void finishTour();
-          return;
-        }
+        setRevisionStepDone(true);
       } else if (event === 'revision_completed') {
+        setRevisionStepDone(true);
         setReplayCompletedStages((prev) =>
           prev.includes('complete_revision_session')
             ? prev
             : [...prev, 'complete_revision_session'],
         );
-        if (onboarding?.tutorialStatus === 'in_progress' && !isPaused) {
-          void finishTour();
-          return;
-        }
       }
 
       // Sync actual persisted milestones from server
@@ -263,6 +266,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     (kind: NonNullable<GuideCardModel['primaryAction']>['kind']) => {
       if (kind === 'continue_feedback') {
         setShowEvaluationFeedback(false);
+      } else if (kind === 'continue_subjects') {
+        setSubjectsStepDone(true);
+      } else if (kind === 'continue_revision') {
+        setRevisionStepDone(true);
       } else if (kind === 'finish_guide') {
         void finishTour();
       } else if (kind === 'dismiss_complete') {
@@ -291,6 +298,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       pathname: location.pathname,
       showEvaluationFeedback,
       showCompletionCard,
+      subjectsStepDone,
+      revisionStepDone,
       replayActive,
       replayCompletedStages,
     });
@@ -298,6 +307,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     isGuideActive,
     isPaused,
     showCompletionCard,
+    subjectsStepDone,
+    revisionStepDone,
     onboarding?.completedMilestones,
     location.pathname,
     showEvaluationFeedback,
