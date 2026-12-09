@@ -105,6 +105,9 @@ export interface IMaterial {
   storageKey: string;
   mimeType: string;
   sizeBytes: number;
+  contentSha256?: string | null;
+  contentFingerprintVersion?: number;
+  structuringCompatibilityKey?: string | null;
   status: MaterialStatus;
   pageCount: number | null;
   pagesWithText: number | null;
@@ -140,6 +143,7 @@ export interface PublicMaterial {
   originalFileName: string;
   mimeType: string;
   sizeBytes: number;
+  contentSha256: string | null;
   status: MaterialStatus;
   pageCount: number | null;
   pagesWithText: number | null;
@@ -201,6 +205,21 @@ const materialSchema = new Schema<IMaterial>(
       type: Number,
       required: true,
       min: 1,
+    },
+    contentSha256: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    contentFingerprintVersion: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    structuringCompatibilityKey: {
+      type: String,
+      default: null,
+      trim: true,
     },
     status: {
       type: String,
@@ -328,6 +347,7 @@ const materialSchema = new Schema<IMaterial>(
 
 materialSchema.index({ userId: 1, createdAt: -1 });
 materialSchema.index({ userId: 1, subjectId: 1, createdAt: -1 });
+materialSchema.index({ userId: 1, contentSha256: 1 });
 
 export const Material: Model<IMaterial> =
   (mongoose.models.Material as Model<IMaterial> | undefined) ??
@@ -345,6 +365,7 @@ export function toPublicMaterial(
     originalFileName: material.originalFileName,
     mimeType: material.mimeType,
     sizeBytes: material.sizeBytes,
+    contentSha256: material.contentSha256 ?? null,
     status: material.status,
     pageCount: material.pageCount ?? null,
     pagesWithText: material.pagesWithText ?? null,

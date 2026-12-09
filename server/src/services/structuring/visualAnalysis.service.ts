@@ -26,6 +26,7 @@ import {
   type GeminiClient,
 } from '../ai/geminiClient.js';
 import type { ModelRouter } from '../ai/modelRouter.js';
+import { reserveDailyAiQuota } from '../ai/quotaGuard.service.js';
 import type { VisualAssetStorage } from '../storage/visualAssetStorage.interface.js';
 import type { StageCacheService } from './stageCache.service.js';
 import {
@@ -411,6 +412,8 @@ async function persistVisualUsageRecord(params: {
   outcome: AiUsageOutcome;
   errorCode: string | null;
   durationMs: number;
+  estimatedTokensAvoided?: number;
+  retryCount?: number;
 }): Promise<void> {
   if (
     !params.input.userId ||
@@ -438,6 +441,8 @@ async function persistVisualUsageRecord(params: {
     outputTokens: params.reconciled.outputTokens,
     thinkingTokens: params.reconciled.thinkingTokens,
     cachedTokens: params.reconciled.cachedTokens,
+    estimatedTokensAvoided: params.estimatedTokensAvoided ?? 0,
+    retryCount: params.retryCount ?? 0,
     modalityTokenBreakdown: params.reconciled.modalityTokenBreakdown,
     estimatedCostUsd: params.reconciled.estimatedCostUsd,
     actualBilledCostUsd: params.reconciled.actualBilledCostUsd,
@@ -627,6 +632,14 @@ export async function analyzeSelectedVisuals(
 
       let countedInputTokens = 0;
       let reservation: BudgetReservation;
+      const estimatedVisualTokens =
+        (resolutionTier === 'high' ? 1400 : resolutionTier === 'medium' ? 950 : 650) +
+        route.maxOutputTokens;
+      const dailyQuota = await reserveDailyAiQuota({
+        userId: input.userId,
+        estimatedTokens: estimatedVisualTokens,
+        now: clock(),
+      });
 
       try {
         reservation = await budgetGuard.reserveAtomically({
@@ -645,6 +658,7 @@ export async function analyzeSelectedVisuals(
           schemaOverheadTokens: overheadTokens,
         });
       } catch (error) {
+        await dailyQuota.releasePreDispatch();
         if (
           error instanceof ContentStructuringError &&
           error.code === 'BUDGET_EXCEEDED'
@@ -694,6 +708,10 @@ export async function analyzeSelectedVisuals(
           reservation,
           response.usageMetadata,
           null,
+        );
+        await dailyQuota.reconcile(
+          reconciled.inputTokens + reconciled.outputTokens + reconciled.thinkingTokens,
+          response.retryCount,
         );
 
         let parsedJson: unknown;
@@ -826,10 +844,11 @@ export async function analyzeSelectedVisuals(
     let analyzedValue: ValidatedGeminiVisualResponse | null = null;
     let wasBudgetSkipped = false;
 
-    if (canUseCache && stageCache) {
+    if (canUseCache && stageCache && !input.bypassCache) {
       const cacheStartedAt = Date.now();
       const cacheParams = {
         userId: input.userId!,
+        materialId: input.materialId,
         inputContentHash: cacheContentHash,
         stage: VISUAL_ANALYSIS_STAGE_NAME,
         promptVersion: VISUAL_ANALYSIS_PROMPT_VERSION,
@@ -869,6 +888,8 @@ export async function analyzeSelectedVisuals(
           outcome: 'cache_hit',
           errorCode: null,
           durationMs: Math.max(0, Date.now() - cacheStartedAt),
+          estimatedTokensAvoided:
+            resolutionTier === 'high' ? 1400 : resolutionTier === 'medium' ? 950 : 650,
         });
       } else {
         cacheMisses += 1;

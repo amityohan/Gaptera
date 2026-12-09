@@ -33,7 +33,7 @@ const DEFAULT_STRUCTURING_WORKER_CONCURRENCY = 2;
 const DEFAULT_STRUCTURING_WORKER_POLL_MS = 2_000;
 const DEFAULT_STRUCTURING_MAX_JOB_ATTEMPTS = 2;
 const DEFAULT_STRUCTURING_CHUNK_MAX_TOKENS = 6_000;
-const DEFAULT_STRUCTURING_CHUNK_OVERLAP_TOKENS = 250;
+const DEFAULT_STRUCTURING_CHUNK_OVERLAP_TOKENS = 120;
 const DEFAULT_STRUCTURING_MAX_CHUNKS_PER_MATERIAL = 20;
 const DEFAULT_STRUCTURING_PROMPT_SCHEMA_OVERHEAD_TOKENS = 650;
 const DEFAULT_STRUCTURING_CACHE_TTL_DAYS = 14;
@@ -259,6 +259,22 @@ const structuringMaxVisualsBalanced = parseNonNegativeInt(
   process.env.STRUCTURING_MAX_VISUALS_BALANCED,
   DEFAULT_STRUCTURING_MAX_VISUALS_BALANCED,
 );
+const aiMaxDailyRequestsPerUser = parseNonNegativeInt(
+  process.env.AI_MAX_DAILY_REQUESTS_PER_USER,
+  0,
+);
+const aiMaxDailyTokensPerUser = parseNonNegativeInt(
+  process.env.AI_MAX_DAILY_TOKENS_PER_USER,
+  0,
+);
+const aiMaxDailyRequestsGlobal = parseNonNegativeInt(
+  process.env.AI_MAX_DAILY_REQUESTS_GLOBAL,
+  0,
+);
+const aiMaxDailyTokensGlobal = parseNonNegativeInt(
+  process.env.AI_MAX_DAILY_TOKENS_GLOBAL,
+  0,
+);
 
 export const env = {
   port: Number.isNaN(parsedPort) ? 4000 : parsedPort,
@@ -310,4 +326,8 @@ export const env = {
   visualOutputFormat,
   structuringMaxVisualsEconomy,
   structuringMaxVisualsBalanced,
+  aiMaxDailyRequestsPerUser,
+  aiMaxDailyTokensPerUser,
+  aiMaxDailyRequestsGlobal,
+  aiMaxDailyTokensGlobal,
 };

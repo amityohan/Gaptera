@@ -5,6 +5,7 @@ import {
   resolveStructuringProfile,
   resolveUserStructuringProfile,
 } from '../../config/structuringProfiles.js';
+import { AiUsageRecord } from '../../models/aiUsageRecord.model.js';
 import {
   Concept,
   toPublicConcept,
@@ -55,10 +56,20 @@ import {
   ContentStructuringError,
   type ContentStructuringProvider,
   type PageIdByNumberMap,
+  type RawStructuredMaterialDraft,
+  type RawVisualInterpretationDraft,
   type StructuringProgressEvent,
   type StructuringVisualAssetInput,
   type StructuringVisualOccurrenceInput,
 } from './structuring.types.js';
+import {
+  TEXT_CHUNK_PROMPT_VERSION,
+  TEXT_CHUNK_SCHEMA_VERSION,
+} from './geminiStructuringProvider.js';
+import {
+  VISUAL_ANALYSIS_PROMPT_VERSION,
+  VISUAL_ANALYSIS_SCHEMA_VERSION,
+} from './visualAnalysis.service.js';
 import {
   validateKeyPoints,
   validateKeyTerms,
@@ -191,6 +202,330 @@ function assertValidObjectId(id: string, label: string): Types.ObjectId {
     throw new AppError(400, `Invalid ${label}`);
   }
   return new Types.ObjectId(id);
+}
+
+/**
+ * Computes a deterministic compatibility fingerprint for canonical PDF structuring
+ * reuse across identical PDFs owned by the same user. Any change to fingerprint
+ * version, processing profile, prompt/schema versions, or configured model ID
+ * invalidates reuse automatically so incompatible results are never silently reused.
+ */
+export function computeStructuringCompatibilityKey(params: {
+  fingerprintVersion: number;
+  profileName: 'economy' | 'balanced';
+  modelId?: string;
+}): string {
+  return crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify({
+        fingerprintVersion: params.fingerprintVersion,
+        profileName: params.profileName,
+        textPromptVersion: TEXT_CHUNK_PROMPT_VERSION,
+        textSchemaVersion: TEXT_CHUNK_SCHEMA_VERSION,
+        visualPromptVersion: VISUAL_ANALYSIS_PROMPT_VERSION,
+        visualSchemaVersion: VISUAL_ANALYSIS_SCHEMA_VERSION,
+        modelId: (params.modelId ?? env.geminiModelFast).trim(),
+      }),
+    )
+    .digest('hex');
+}
+
+/**
+ * Cache-first material-level reuse: when the same user uploads an identical PDF
+ * (verified strictly by SHA-256 bytes, fingerprint version, and structuring
+ * compatibility key) and has not explicitly requested fresh regeneration, clones
+ * canonical Topics, Subtopics, Concepts, ConceptRelationships, and compatible
+ * VisualInterpretations into a RawStructuredMaterialDraft so the new material
+ * gets independent IDs, page mappings, visual references, progress, and palace
+ * state with zero Gemini API calls.
+ */
+export async function tryBuildDraftFromIdenticalUserMaterial(params: {
+  userId: string;
+  material: HydratedDocument<IMaterial>;
+  generationVersion: number;
+  profileName: 'economy' | 'balanced';
+  pageNumbers: Set<number>;
+  totalChars: number;
+  targetVisualAssets?: StructuringVisualAssetInput[];
+  compatibilityKey?: string;
+}): Promise<RawStructuredMaterialDraft | null> {
+  const {
+    userId,
+    material,
+    generationVersion,
+    profileName,
+    pageNumbers,
+    totalChars,
+    targetVisualAssets = [],
+  } = params;
+  if (!material.contentSha256) {
+    return null;
+  }
+
+  const fingerprintVersion = material.contentFingerprintVersion ?? 1;
+  const expectedCompatibilityKey =
+    params.compatibilityKey ??
+    computeStructuringCompatibilityKey({
+      fingerprintVersion,
+      profileName,
+    });
+
+  const donor = await Material.findOne({
+    userId,
+    _id: { $ne: material._id },
+    contentSha256: material.contentSha256,
+    contentFingerprintVersion: fingerprintVersion,
+    structuringCompatibilityKey: expectedCompatibilityKey,
+    structuringStatus: 'ready',
+    activeStructuringVersion: { $gt: 0 },
+  }).sort({ structuredAt: -1 });
+
+  if (!donor || !donor.activeStructuringVersion) {
+    return null;
+  }
+
+  const donorFilter = {
+    materialId: donor._id,
+    userId,
+    generationVersion: donor.activeStructuringVersion,
+  };
+
+  const [
+    donorTopics,
+    donorSubtopics,
+    donorConcepts,
+    donorRelationships,
+    donorVisualInterps,
+  ] = await Promise.all([
+    Topic.find(donorFilter).sort({ order: 1 }),
+    Subtopic.find(donorFilter).sort({ order: 1 }),
+    Concept.find(donorFilter).sort({ order: 1 }),
+    ConceptRelationship.find(donorFilter),
+    VisualInterpretation.find({
+      ...donorFilter,
+      analysisStatus: 'analyzed',
+    }),
+  ]);
+
+  if (donorTopics.length === 0 || donorConcepts.length === 0) {
+    return null;
+  }
+
+  const topicSlugById = new Map(donorTopics.map((t) => [String(t._id), t.slug]));
+  const subtopicSlugById = new Map(
+    donorSubtopics.map((s) => [String(s._id), s.slug]),
+  );
+  const conceptSlugById = new Map(
+    donorConcepts.map((c) => [String(c._id), c.slug]),
+  );
+
+  // Remap analyzed visual interpretations to the target material's OWN visual assets
+  // (by asset SHA-256). If donor had analyzed visuals that cannot be safely mapped
+  // to the clone's local assets, fall back to the stage-cached pipeline rather than
+  // silently dropping diagrams/tables or referencing donor storage.
+  const visualInterpretations: RawVisualInterpretationDraft[] = [];
+  if (donorVisualInterps.length > 0) {
+    const donorAssetIds = [
+      ...new Set(
+        donorVisualInterps
+          .map((vi) => (vi.materialVisualAssetId ? String(vi.materialVisualAssetId) : ''))
+          .filter(Boolean),
+      ),
+    ];
+    const donorAssets =
+      donorAssetIds.length > 0
+        ? await MaterialVisualAsset.find({
+            _id: { $in: donorAssetIds },
+            materialId: donor._id,
+            userId,
+          }).select('_id contentHash')
+        : [];
+    const donorHashByAssetId = new Map(
+      donorAssets.map((a) => [String(a._id), a.contentHash]),
+    );
+    const targetAssetByHash = new Map(
+      targetVisualAssets.map((a) => [a.contentHash, a]),
+    );
+
+    for (const vi of donorVisualInterps) {
+      const donorHash = vi.materialVisualAssetId
+        ? donorHashByAssetId.get(String(vi.materialVisualAssetId))
+        : undefined;
+      const matchedTargetAsset = donorHash
+        ? targetAssetByHash.get(donorHash)
+        : undefined;
+      if (!matchedTargetAsset || matchedTargetAsset.occurrences.length === 0) {
+        return null;
+      }
+
+      const validPages = (vi.sourcePages ?? [])
+        .map((sp) => sp.pageNumber)
+        .filter((p) => pageNumbers.has(p));
+      const occurrenceIds = matchedTargetAsset.occurrences.map((o) => o.id);
+
+      visualInterpretations.push({
+        materialVisualAssetId: matchedTargetAsset.id,
+        occurrenceIds,
+        primaryOccurrenceId: occurrenceIds[0],
+        title: vi.title,
+        visualType: vi.visualType,
+        classification: vi.classification,
+        analysisStatus: 'analyzed',
+        resolutionTier: vi.resolutionTier ?? 'medium',
+        visibleDescription: vi.visibleDescription ?? '',
+        inferredMeaning: vi.inferredMeaning ?? '',
+        undeterminedAspects: [...(vi.undeterminedAspects ?? [])],
+        labelsAndComponents: [...(vi.labelsAndComponents ?? [])],
+        componentRelationships: (vi.componentRelationships ?? []).map((r) => ({
+          from: r.from,
+          to: r.to,
+          relation: r.relation,
+        })),
+        educationalTakeaway: vi.educationalTakeaway ?? '',
+        relatedTopicSlugs: (vi.relatedTopicIds ?? [])
+          .map((tid) => topicSlugById.get(String(tid)))
+          .filter((s): s is string => Boolean(s)),
+        relatedConceptSlugs: (vi.relatedConceptIds ?? [])
+          .map((cid) => conceptSlugById.get(String(cid)))
+          .filter((s): s is string => Boolean(s)),
+        confidence: vi.confidence ?? 'medium',
+        sourcePages: validPages.map((pageNumber) => ({ pageNumber })),
+      });
+    }
+  }
+
+  const filterRefs = (
+    refs?: Array<{ pageNumber: number; excerpt?: string; confidence?: 'high' | 'medium' | 'low' }>,
+  ) =>
+    (refs ?? [])
+      .filter((r) => pageNumbers.has(r.pageNumber))
+      .map((r) => ({
+        pageNumber: r.pageNumber,
+        excerpt: r.excerpt,
+        confidence: r.confidence,
+      }));
+
+  const topics = donorTopics.map((t) => ({
+    slug: t.slug,
+    title: t.title,
+    summary: t.summary,
+    order: t.order,
+    sourcePages: filterRefs(t.sourcePages),
+  }));
+
+  const subtopics = donorSubtopics
+    .map((s) => {
+      const topicSlug = topicSlugById.get(String(s.topicId));
+      if (!topicSlug) return null;
+      return {
+        topicSlug,
+        slug: s.slug,
+        title: s.title,
+        summary: s.summary,
+        order: s.order,
+        sourcePages: filterRefs(s.sourcePages),
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const concepts = donorConcepts
+    .map((c) => {
+      const topicSlug = topicSlugById.get(String(c.topicId));
+      if (!topicSlug) return null;
+      const subtopicSlug = c.subtopicId
+        ? (subtopicSlugById.get(String(c.subtopicId)) ?? null)
+        : null;
+      return {
+        topicSlug,
+        subtopicSlug,
+        slug: c.slug,
+        title: c.title,
+        explanation: c.explanation,
+        keyPoints: [...(c.keyPoints ?? [])],
+        keyTerms: (c.keyTerms ?? []).map((kt) => ({
+          term: kt.term,
+          definition: kt.definition,
+        })),
+        order: c.order,
+        sourcePages: filterRefs(c.sourcePages),
+        attributionStatus: c.attributionStatus,
+      };
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null);
+
+  if (concepts.length === 0) {
+    return null;
+  }
+
+  const relationships = donorRelationships
+    .map((r) => {
+      const sourceConceptSlug = conceptSlugById.get(String(r.sourceConceptId));
+      const targetConceptSlug = conceptSlugById.get(String(r.targetConceptId));
+      if (!sourceConceptSlug || !targetConceptSlug) return null;
+      return {
+        sourceConceptSlug,
+        targetConceptSlug,
+        type: r.type,
+        rationale: r.rationale,
+        strength: r.strength,
+        sourcePages: filterRefs(r.sourcePages),
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  if (Types.ObjectId.isValid(userId)) {
+    const estimatedTokensAvoided = Math.max(250, Math.ceil(totalChars / 3.6));
+    await AiUsageRecord.create({
+      userId: new Types.ObjectId(userId),
+      materialId: material._id,
+      generationVersion,
+      stage: 'material_fingerprint_reuse',
+      chunkId: null,
+      provider: 'gemini',
+      modelId: 'fingerprint-reuse',
+      profile: profileName,
+      pricingVersion: 'cache-hit',
+      cacheStatus: 'hit',
+      incompleteCoverage: false,
+      inputTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      cachedTokens: 0,
+      estimatedTokensAvoided,
+      retryCount: 0,
+      modalityTokenBreakdown: [],
+      estimatedCostUsd: 0,
+      actualBilledCostUsd: 0,
+      reservedCostUsd: 0,
+      uncertainCostUsd: 0,
+      outcome: 'cache_hit',
+      errorCode: null,
+      durationMs: 0,
+    }).catch(() => {});
+  }
+
+  return {
+    topics,
+    subtopics,
+    concepts,
+    relationships,
+    ...(visualInterpretations.length > 0 ? { visualInterpretations } : {}),
+    pipelineMeta: {
+      totalPages: pageNumbers.size,
+      totalChunks: 0,
+      completedChunks: 0,
+      cacheHits: 1 + visualInterpretations.length,
+      cacheMisses: 0,
+      coveredPageNumbers: [...pageNumbers].sort((a, b) => a - b),
+      uncoveredPageNumbers: [],
+      incompleteCoverage: false,
+      coverageReason: null,
+      visualReferences: [],
+      visualCandidatesTotal: visualInterpretations.length,
+      visualsAnalyzed: visualInterpretations.length,
+    },
+  };
 }
 
 async function withTimeout<T>(
@@ -822,26 +1157,44 @@ export class ContentStructuringService {
 
     try {
       const visualAssets = await loadMaterialVisualInputs(claimed._id, userId);
+      const isFreshRegeneration = Boolean(job.regenerate);
+      const validPageNumbers = new Set(pages.map((p) => p.pageNumber));
+      const totalChars = pages.reduce((sum, p) => sum + p.text.length, 0);
 
-      const rawDraft = await withTimeout(
-        this.provider.structurePages({
-          materialId: String(claimed._id),
-          originalFileName: claimed.originalFileName,
-          pageCount: claimed.pageCount ?? pages.length,
-          pages: pages.map((page) => ({
-            pageNumber: page.pageNumber,
-            materialPageId: String(page._id),
-            text: page.text,
-          })),
-          visualAssets,
-          userId,
-          generationVersion: reservedVersion,
-          profile: profileConfig,
-          signal,
-          onProgress: handleProgress,
-        }),
-        limits.timeoutMs,
-      );
+      const reusedDraft = !isFreshRegeneration
+        ? await tryBuildDraftFromIdenticalUserMaterial({
+            userId,
+            material: claimed,
+            generationVersion: reservedVersion,
+            profileName: profileConfig.name,
+            pageNumbers: validPageNumbers,
+            totalChars,
+            targetVisualAssets: visualAssets,
+          })
+        : null;
+
+      const rawDraft =
+        reusedDraft ??
+        (await withTimeout(
+          this.provider.structurePages({
+            materialId: String(claimed._id),
+            originalFileName: claimed.originalFileName,
+            pageCount: claimed.pageCount ?? pages.length,
+            pages: pages.map((page) => ({
+              pageNumber: page.pageNumber,
+              materialPageId: String(page._id),
+              text: page.text,
+            })),
+            visualAssets,
+            userId,
+            generationVersion: reservedVersion,
+            profile: profileConfig,
+            bypassCache: isFreshRegeneration,
+            signal,
+            onProgress: handleProgress,
+          }),
+          limits.timeoutMs,
+        ));
 
       if (signal?.aborted) {
         throw new ContentStructuringError(
@@ -889,6 +1242,7 @@ export class ContentStructuringService {
         claimToken: activeClaimToken,
         reservedVersion,
         validated,
+        profileName: profileConfig.name,
         deferSupersededCleanup: true,
       });
 
@@ -1055,6 +1409,7 @@ export class ContentStructuringService {
     claimToken?: string;
     reservedVersion: number;
     validated: ReturnType<typeof validateStructuredDraft>;
+    profileName?: 'economy' | 'balanced';
     deferSupersededCleanup?: boolean;
   }): Promise<{
     activated: HydratedDocument<IMaterial>;
@@ -1070,6 +1425,7 @@ export class ContentStructuringService {
       claimToken,
       reservedVersion,
       validated,
+      profileName = 'economy',
       deferSupersededCleanup = false,
     } = params;
 
@@ -1283,6 +1639,10 @@ export class ContentStructuringService {
       {
         $set: {
           activeStructuringVersion: reservedVersion,
+          structuringCompatibilityKey: computeStructuringCompatibilityKey({
+            fingerprintVersion: claimed.contentFingerprintVersion ?? 1,
+            profileName,
+          }),
           structuringStatus: 'ready',
           structuringErrorCode: null,
           structuredAt: new Date(),
@@ -1500,24 +1860,42 @@ export class ContentStructuringService {
 
     try {
       const visualAssets = await loadMaterialVisualInputs(claimed._id, userId);
+      const isFreshRegeneration = Boolean(options.regenerate);
+      const validPageNumbers = new Set(pages.map((p) => p.pageNumber));
+      const totalChars = pages.reduce((sum, p) => sum + p.text.length, 0);
 
-      const rawDraft = await withTimeout(
-        this.provider.structurePages({
-          materialId: String(claimed._id),
-          originalFileName: claimed.originalFileName,
-          pageCount: claimed.pageCount ?? pages.length,
-          pages: pages.map((page) => ({
-            pageNumber: page.pageNumber,
-            materialPageId: String(page._id),
-            text: page.text,
-          })),
-          visualAssets,
-          userId,
-          generationVersion: reservedVersion,
-          profile: profileConfig,
-        }),
-        limits.timeoutMs,
-      );
+      const reusedDraft = !isFreshRegeneration
+        ? await tryBuildDraftFromIdenticalUserMaterial({
+            userId,
+            material: claimed,
+            generationVersion: reservedVersion,
+            profileName: profileConfig.name,
+            pageNumbers: validPageNumbers,
+            totalChars,
+            targetVisualAssets: visualAssets,
+          })
+        : null;
+
+      const rawDraft =
+        reusedDraft ??
+        (await withTimeout(
+          this.provider.structurePages({
+            materialId: String(claimed._id),
+            originalFileName: claimed.originalFileName,
+            pageCount: claimed.pageCount ?? pages.length,
+            pages: pages.map((page) => ({
+              pageNumber: page.pageNumber,
+              materialPageId: String(page._id),
+              text: page.text,
+            })),
+            visualAssets,
+            userId,
+            generationVersion: reservedVersion,
+            profile: profileConfig,
+            bypassCache: isFreshRegeneration,
+          }),
+          limits.timeoutMs,
+        ));
 
       await this.renewLeaseOrThrow(claimed._id, userId, jobId, limits.leaseMs);
 
@@ -1550,6 +1928,7 @@ export class ContentStructuringService {
         jobId,
         reservedVersion,
         validated,
+        profileName: profileConfig.name,
       });
 
       return {

@@ -105,7 +105,15 @@ npx --workspace=server vitest run tests/palaceAssignment.test.ts
 npx --workspace=server vitest run tests/revisionAndGlobalLearning.test.ts
 npx --workspace=server vitest run tests/subjects.test.ts
 npx --workspace=server vitest run tests/auth.test.ts tests/googleAuth.test.ts
+npx --workspace=server vitest run tests/aiCacheOptimization.test.ts
 npx --workspace=client vitest run src/test/GoogleAuth.test.tsx
+```
+
+### AI Usage Diagnostics (Developer CLI)
+
+```bash
+# Summarize measured Gemini usage, cache hits, and estimated tokens avoided (default 30 days)
+npm run diagnostics:ai-usage --workspace=server -- 30
 ```
 
 ### Database Integration Tests (`gaptera_test`)

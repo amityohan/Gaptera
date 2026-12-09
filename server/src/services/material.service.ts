@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { Types } from 'mongoose';
 import { AiUsageRecord } from '../models/aiUsageRecord.model.js';
 import { Concept } from '../models/concept.model.js';
@@ -19,6 +20,7 @@ import { MaterialVisualAsset } from '../models/materialVisualAsset.model.js';
 import { MaterialVisualOccurrence } from '../models/materialVisualOccurrence.model.js';
 import { PalaceAssignment } from '../models/palaceAssignment.model.js';
 import { PalaceRoomPreference } from '../models/palaceRoomPreference.model.js';
+import { StructuringStageCache } from '../models/structuringStageCache.model.js';
 import { Subject } from '../models/subject.model.js';
 import { Subtopic } from '../models/subtopic.model.js';
 import { Topic } from '../models/topic.model.js';
@@ -47,6 +49,18 @@ export interface MaterialDownload {
   originalFileName: string;
   mimeType: string;
   sizeBytes: number;
+}
+
+const CURRENT_FINGERPRINT_VERSION = 1;
+
+export function computeFileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
 }
 
 export async function uploadMaterial(
@@ -96,6 +110,7 @@ export async function uploadMaterial(
       throw new AppError(400, 'File does not have a valid PDF signature');
     }
 
+    const contentSha256 = await computeFileSha256(file.path);
     const storageKey = `${crypto.randomUUID()}.pdf`;
     await storage.saveFromTempFile(file.path, storageKey);
 
@@ -107,6 +122,8 @@ export async function uploadMaterial(
         storageKey,
         mimeType: 'application/pdf',
         sizeBytes: file.size,
+        contentSha256,
+        contentFingerprintVersion: CURRENT_FINGERPRINT_VERSION,
         status: 'uploaded',
       });
       return toPublicMaterial(created);
@@ -194,6 +211,9 @@ export async function deleteUserMaterial(
     await visualStorage.deleteMany(visualKeys);
   }
   await AiUsageRecord.deleteMany({ materialId: material._id, userId });
+  await StructuringStageCache.deleteMany({ materialId: material._id, userId }).catch(
+    () => {},
+  );
   await GenerationBudgetLedger.deleteMany({ materialId: material._id, userId });
   await LearningSession.deleteMany({ materialId: material._id, userId });
   await ConceptProgress.deleteMany({ materialId: material._id, userId });
@@ -276,10 +296,59 @@ export async function processUserMaterial(
     // Clear any stale page records from an earlier interrupted run before writing.
     await MaterialPage.deleteMany({ materialId: claimed._id, userId });
 
-    const extraction = await extractor.extractFromStorage(
-      claimed.storageKey,
-      storage,
-    );
+    // Cache-first: if the same user already extracted an identical PDF (by SHA-256),
+    // clone its extracted pages safely while keeping full material independence.
+    let extraction: {
+      pages: Array<{ pageNumber: number; text: string; characterCount: number }>;
+      pageCount: number;
+      pagesWithText: number;
+      characterCount: number;
+      hasExtractableText: boolean;
+    } | null = null;
+
+    if (claimed.contentSha256) {
+      const donorMaterial = await Material.findOne({
+        userId,
+        _id: { $ne: claimed._id },
+        contentSha256: claimed.contentSha256,
+        contentFingerprintVersion:
+          claimed.contentFingerprintVersion ?? CURRENT_FINGERPRINT_VERSION,
+        status: 'ready',
+        pageCount: { $gt: 0 },
+      }).sort({ extractedAt: -1 });
+
+      if (donorMaterial) {
+        const donorPages = await MaterialPage.find({
+          materialId: donorMaterial._id,
+          userId,
+        }).sort({ pageNumber: 1 });
+
+        if (donorPages.length > 0) {
+          extraction = {
+            pages: donorPages.map((p) => ({
+              pageNumber: p.pageNumber,
+              text: p.text,
+              characterCount: p.characterCount,
+            })),
+            pageCount: donorMaterial.pageCount ?? donorPages.length,
+            pagesWithText:
+              donorMaterial.pagesWithText ??
+              donorPages.filter((p) => p.characterCount > 0).length,
+            characterCount:
+              donorMaterial.characterCount ??
+              donorPages.reduce((sum, p) => sum + p.characterCount, 0),
+            hasExtractableText: Boolean(donorMaterial.hasExtractableText),
+          };
+        }
+      }
+    }
+
+    if (!extraction) {
+      extraction = await extractor.extractFromStorage(
+        claimed.storageKey,
+        storage,
+      );
+    }
 
     if (extraction.pages.length > 0) {
       await MaterialPage.insertMany(

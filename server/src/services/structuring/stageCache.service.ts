@@ -6,6 +6,7 @@ import { StructuringStageCache } from '../../models/structuringStageCache.model.
 
 export interface StageCacheKeyParams {
   userId: string;
+  materialId?: string;
   inputContentHash: string;
   stage: string;
   promptVersion: string;
@@ -168,6 +169,10 @@ export class StageCacheService {
     }
 
     const userObjectId = new Types.ObjectId(params.userId);
+    const materialObjectId =
+      params.materialId && Types.ObjectId.isValid(params.materialId)
+        ? new Types.ObjectId(params.materialId)
+        : null;
     const now = this.clock();
     const expiresAt = new Date(
       now.getTime() + this.ttlDays * 24 * 60 * 60 * 1000,
@@ -176,6 +181,7 @@ export class StageCacheService {
     try {
       await StructuringStageCache.create({
         userId: userObjectId,
+        materialId: materialObjectId,
         cacheKey,
         stage: params.stage,
         inputContentHash: params.inputContentHash,
@@ -237,6 +243,7 @@ export class StageCacheService {
         { userId: userObjectId, cacheKey },
         {
           $set: {
+            materialId: materialObjectId,
             stage: params.stage,
             inputContentHash: params.inputContentHash,
             promptVersion: params.promptVersion,
@@ -315,6 +322,27 @@ export class StageCacheService {
     } finally {
       this.inFlight.delete(flightKey);
     }
+  }
+
+  async purgeMaterialCache(userId: string, materialId: string): Promise<number> {
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(materialId)) {
+      return 0;
+    }
+    const res = await StructuringStageCache.deleteMany({
+      userId: new Types.ObjectId(userId),
+      materialId: new Types.ObjectId(materialId),
+    });
+    return res.deletedCount ?? 0;
+  }
+
+  async purgeUserCache(userId: string): Promise<number> {
+    if (!Types.ObjectId.isValid(userId)) {
+      return 0;
+    }
+    const res = await StructuringStageCache.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount ?? 0;
   }
 
   private async enforceRetentionLimit(): Promise<void> {

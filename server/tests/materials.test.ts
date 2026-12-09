@@ -18,6 +18,7 @@ import { MaterialVisualAsset } from '../src/models/materialVisualAsset.model.js'
 import { MaterialVisualOccurrence } from '../src/models/materialVisualOccurrence.model.js';
 import { PalaceAssignment } from '../src/models/palaceAssignment.model.js';
 import { PalaceRoomPreference } from '../src/models/palaceRoomPreference.model.js';
+import { StructuringStageCache } from '../src/models/structuringStageCache.model.js';
 import { Subtopic } from '../src/models/subtopic.model.js';
 import { Topic } from '../src/models/topic.model.js';
 import { VisualInterpretation } from '../src/models/visualInterpretation.model.js';
@@ -116,6 +117,9 @@ function mockChildCollectionDeletes() {
     deletePalaceRoomPrefsSpy: vi
       .spyOn(PalaceRoomPreference, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
+    deleteStageCacheSpy: vi
+      .spyOn(StructuringStageCache, 'deleteMany')
+      .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
     deleteStructuringJobsSpy: vi
       .spyOn(MaterialStructuringJob, 'deleteMany')
       .mockResolvedValue({ acknowledged: true, deletedCount: 0 } as never),
@@ -192,9 +196,12 @@ describe('Material API (/api/materials)', () => {
       );
       expect(response.body.material).toEqual({
         id: MATERIAL_ID,
+        subjectId: null,
+        representativePalaceTopicId: null,
         originalFileName: 'notes.pdf',
         mimeType: 'application/pdf',
         sizeBytes: SAMPLE_PDF.length,
+        contentSha256: null,
         status: 'uploaded',
         pageCount: null,
         pagesWithText: null,
@@ -639,6 +646,10 @@ describe('Material API (/api/materials)', () => {
         callOrder.push('usage');
         return { acknowledged: true, deletedCount: 1 };
       }) as never);
+      vi.spyOn(StructuringStageCache, 'deleteMany').mockResolvedValue({
+        acknowledged: true,
+        deletedCount: 0,
+      } as never);
       vi.spyOn(GenerationBudgetLedger, 'deleteMany').mockImplementation((async () => {
         callOrder.push('budget-ledgers');
         return { acknowledged: true, deletedCount: 1 };
