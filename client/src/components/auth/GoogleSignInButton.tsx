@@ -52,6 +52,38 @@ declare global {
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 let gisLoadPromise: Promise<void> | null = null;
 
+// Coalesce rapid concurrent initial attempt calls (e.g. React StrictMode double-mount)
+// so two racing POST /auth/google/attempt calls never overwrite each other's HttpOnly cookie.
+const inFlightInitialAttempts = new Map<
+  'login' | 'link',
+  Promise<{ nonce: string; expiresInSeconds: number }>
+>();
+
+function requestGoogleAttempt(
+  purpose: 'login' | 'link',
+  forceFresh: boolean,
+): Promise<{ nonce: string; expiresInSeconds: number }> {
+  if (!forceFresh) {
+    const existing = inFlightInitialAttempts.get(purpose);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const promise = (
+    purpose === 'link' ? createGoogleLinkAttempt() : createGoogleAuthAttempt()
+  ).finally(() => {
+    if (inFlightInitialAttempts.get(purpose) === promise) {
+      inFlightInitialAttempts.delete(purpose);
+    }
+  });
+
+  if (!forceFresh) {
+    inFlightInitialAttempts.set(purpose, promise);
+  }
+  return promise;
+}
+
 function loadGoogleIdentityScript(): Promise<void> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('Window unavailable'));
@@ -149,6 +181,8 @@ export function GoogleSignInButton({
   onErrorRef.current = onError;
 
   const [isDarkTheme, setIsDarkTheme] = useState(() => readIsDarkColorScheme());
+  const [activeNonce, setActiveNonce] = useState<string | null>(null);
+  const [isScriptLoaded, setIsScriptLoaded] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [unavailableReason, setUnavailableReason] = useState<string | null>(
@@ -204,55 +238,29 @@ export function GoogleSignInButton({
     [],
   );
 
+  // Effect 1: Fetch a single server-issued nonce + load GIS script (independent of theme changes)
   useEffect(() => {
     if (!clientId) return;
 
     let cancelled = false;
     let expiryTimer: ReturnType<typeof setTimeout> | null = null;
     setIsReady(false);
+    setActiveNonce(null);
     setUnavailableReason(null);
 
     const setup = async () => {
       try {
         const [attempt] = await Promise.all([
-          purpose === 'link'
-            ? createGoogleLinkAttempt()
-            : createGoogleAuthAttempt(),
+          requestGoogleAttempt(purpose, attemptVersion > 0),
           loadGoogleIdentityScript(),
         ]);
 
-        if (cancelled || !containerRef.current || !window.google?.accounts?.id) {
+        if (cancelled) {
           return;
         }
 
-        const measuredWidth = Math.max(
-          240,
-          Math.min(400, Math.floor(containerRef.current.clientWidth || 360)),
-        );
-
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          nonce: attempt.nonce,
-          ux_mode: 'popup',
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          callback: (resp) => {
-            void handleGoogleCallback(resp);
-          },
-        });
-
-        containerRef.current.innerHTML = '';
-        window.google.accounts.id.renderButton(containerRef.current, {
-          type: 'standard',
-          theme: isDarkTheme ? 'filled_black' : 'outline',
-          size: 'large',
-          text: 'continue_with',
-          shape: 'rectangular',
-          logo_alignment: 'left',
-          width: measuredWidth,
-        });
-
-        setIsReady(true);
+        setActiveNonce(attempt.nonce);
+        setIsScriptLoaded(true);
 
         // Proactively rotate nonce shortly before server-side TTL expires
         const refreshMs = Math.max(
@@ -285,7 +293,49 @@ export function GoogleSignInButton({
       cancelled = true;
       if (expiryTimer) clearTimeout(expiryTimer);
     };
-  }, [clientId, purpose, isDarkTheme, attemptVersion, handleGoogleCallback]);
+  }, [clientId, purpose, attemptVersion]);
+
+  // Effect 2: Render/re-theme the official Google button without creating a new server attempt
+  useEffect(() => {
+    if (
+      !clientId ||
+      !activeNonce ||
+      !isScriptLoaded ||
+      !containerRef.current ||
+      !window.google?.accounts?.id
+    ) {
+      return;
+    }
+
+    const measuredWidth = Math.max(
+      240,
+      Math.min(400, Math.floor(containerRef.current.clientWidth || 360)),
+    );
+
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      nonce: activeNonce,
+      ux_mode: 'popup',
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      callback: (resp) => {
+        void handleGoogleCallback(resp);
+      },
+    });
+
+    containerRef.current.innerHTML = '';
+    window.google.accounts.id.renderButton(containerRef.current, {
+      type: 'standard',
+      theme: isDarkTheme ? 'filled_black' : 'outline',
+      size: 'large',
+      text: 'continue_with',
+      shape: 'rectangular',
+      logo_alignment: 'left',
+      width: measuredWidth,
+    });
+
+    setIsReady(true);
+  }, [clientId, activeNonce, isScriptLoaded, isDarkTheme, handleGoogleCallback]);
 
   if (!clientId) {
     return null;
@@ -306,7 +356,8 @@ export function GoogleSignInButton({
     <div className="relative w-full">
       <div
         ref={containerRef}
-        className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden rounded-[var(--radius-sm)] transition-opacity ${
+        style={{ colorScheme: 'light' }}
+        className={`flex min-h-[44px] w-full items-center justify-center bg-transparent transition-opacity ${
           disabled || isSubmitting ? 'pointer-events-none opacity-55' : ''
         }`}
         aria-label="Continue with Google"
